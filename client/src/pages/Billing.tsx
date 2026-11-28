@@ -57,12 +57,18 @@ interface Invoice {
   rectification_reason: string | null;
   created_at: string;
   updated_at: string | null;
+  quotation_id: string | null;
 }
 
 interface Project {
   id: string;
   nombre: string;
   user_id: string | null;
+}
+interface ClientQuotation {
+  id: string;
+  numero_presupuesto: string;
+  titulo: string | null;
 }
 
 interface ProjectOwnerProfile {
@@ -81,6 +87,7 @@ interface Payment {
   stripe_checkout_session_id: string | null;
   stripe_payment_intent_id: string | null;
   created_at: string;
+  stripe_invoice_id: string | null;
 }
 
 type BillingDocument = { kind: "invoice"; data: Invoice };
@@ -455,6 +462,7 @@ export default function Billing() {
   const [error, setError] = useState<string | null>(null);
 
   const [invoices, setInvoices] = useState<Invoice[]>([]);
+  const [quotations, setQuotations] = useState<ClientQuotation[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
   const [projectOwners, setProjectOwners] = useState<ProjectOwnerProfile[]>([]);
   const [payments, setPayments] = useState<Payment[]>([]);
@@ -590,6 +598,7 @@ window.scrollTo({ top: 0, behavior: "smooth" });
             "rectification_reason",
             "created_at",
             "updated_at",
+            "quotation_id",
           ].join(","),
         )
         .order("fecha_emision", { ascending: false });
@@ -600,6 +609,31 @@ window.scrollTo({ top: 0, behavior: "smooth" });
         (invoiceResult.data ?? []) as unknown as Invoice[];
 
       setInvoices(invoiceRows);
+      // ----------------------------------------------------------
+// CARGAR LOS PRESUPUESTOS ASOCIADOS A LAS FACTURAS
+// ----------------------------------------------------------
+
+const quotationIds = Array.from(
+  new Set(
+    invoiceRows
+      .map((invoice) => invoice.quotation_id)
+      .filter((id): id is string => Boolean(id)),
+  ),
+);
+
+if (quotationIds.length > 0) {
+  const { data: quotationData, error: quotationError } =
+    await supabase
+      .from("quotations")
+      .select("id, numero_presupuesto, titulo")
+      .in("id", quotationIds);
+
+  if (quotationError) throw quotationError;
+
+  setQuotations((quotationData ?? []) as ClientQuotation[]);
+} else {
+  setQuotations([]);
+}
       const projectIds = Array.from(
         new Set(
           invoiceRows
@@ -664,6 +698,7 @@ setProjectOwners((ownerData || []) as ProjectOwnerProfile[]);
                 "stripe_checkout_session_id",
                 "stripe_payment_intent_id",
                 "created_at",
+                "stripe_invoice_id",
               ].join(","),
             )
             .in("invoice_id", invoiceIds)
@@ -827,6 +862,26 @@ setProjectOwners((ownerData || []) as ProjectOwnerProfile[]);
   const getDocumentNumber = (document: BillingDocument) =>
     document.data.numero_factura;
 
+const getAssociatedQuotation = (
+  document: BillingDocument,
+): ClientQuotation | undefined => {
+  const quotationId = document.data.quotation_id;
+
+  if (!quotationId) {
+    return undefined;
+  }
+
+  return quotations.find(
+    (quotation) => quotation.id === quotationId,
+  );
+};
+
+const getQuotationUrl = (quotationId: string): string => {
+  return `/area-cliente/presupuestos#quotation=${encodeURIComponent(quotationId)}`;
+};
+
+
+
   const getDocumentAmount = (document: BillingDocument) =>
     Number(document.data.importe_a_pagar ?? 0);
 
@@ -906,7 +961,54 @@ setProjectOwners((ownerData || []) as ProjectOwnerProfile[]);
       window.location.assign(url);
     }
   };
+const handleStripeInvoice = async (
+  invoiceId: string,
+  action: "view" | "download",
+) => {
+  // Abrir una pestaña inmediatamente para evitar que el navegador
+  // bloquee la apertura cuando termine la petición.
+  const pdfWindow =
+    action === "view" ? window.open("", "_blank") : null;
 
+  if (action === "view" && !pdfWindow) {
+    toast.error("El navegador ha bloqueado la apertura del PDF.");
+    return;
+  }
+
+  try {
+    const { data, error } = await supabase.functions.invoke(
+      "get-stripe-payment-receipt",
+      {
+        body: { invoice_id: invoiceId },
+      },
+    );
+
+    if (error) {
+      console.error("Error obteniendo la factura de Stripe:", error);
+      toast.error("No se pudo obtener la factura de Stripe.");
+      pdfWindow?.close();
+      return;
+    }
+
+    const stripePdfUrl = data?.invoice_pdf_url;
+
+    if (!stripePdfUrl) {
+      toast.error("Stripe no ha devuelto el PDF de la factura.");
+      pdfWindow?.close();
+      return;
+    }
+
+    if (action === "view") {
+      pdfWindow!.location.href = stripePdfUrl;
+    } else {
+      window.location.assign(stripePdfUrl);
+    }
+  } catch (error) {
+    console.error("Error obteniendo la factura de Stripe:", error);
+    toast.error("Se produjo un error al acceder a la factura de Stripe.");
+    pdfWindow?.close();
+  }
+};
   const handleRefresh = async () => {
     setRefreshing(true);
     await loadBilling();
@@ -1014,6 +1116,7 @@ setProjectOwners((ownerData || []) as ProjectOwnerProfile[]);
             ) : selectedDocument ? (
               <BillingDetail
   document={selectedDocument}
+  associatedQuotation={getAssociatedQuotation(selectedDocument)}
   pdfOpened={pdfOpened}
   setPdfOpened={setPdfOpened}
   projectName={
@@ -1035,10 +1138,11 @@ setProjectOwners((ownerData || []) as ProjectOwnerProfile[]);
       : false
   }
   payments={selectedPayments}
-  onViewPdf={() => handleViewPdf(selectedDocument)}
+    onViewPdf={() => handleViewPdf(selectedDocument)}
   onDownloadPdf={() =>
     void handleDownloadPdf(selectedDocument)
   }
+  onStripeInvoice={handleStripeInvoice}
   hasPdf={Boolean(getAvailablePdfPath(selectedDocument))}
   overdue={isOverdue(selectedDocument)}
   originalInvoiceNumber={
@@ -1284,7 +1388,7 @@ setProjectOwners((ownerData || []) as ProjectOwnerProfile[]);
                   const pdfAvailable = Boolean(
                     getAvailablePdfPath(document),
                   );
-
+const stripePaymentConfirmed = normalize(document.data.estado) === "pagada" && (paymentByInvoiceId.get(document.data.id) || []).some( (payment) => payment.status === "succeeded" && Boolean(payment.stripe_invoice_id), );
                   const projectName =
                     document.kind === "invoice" &&
                     document.data.project_id
@@ -1444,7 +1548,35 @@ setProjectOwners((ownerData || []) as ProjectOwnerProfile[]);
                               </p>
                             )}
 
+{(() => {
+  const quotation = getAssociatedQuotation(document);
 
+  if (!quotation) return null;
+
+  return (
+    <div className="mt-3">
+      <a
+        href={getQuotationUrl(quotation.id)}
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={(event) => event.stopPropagation()}
+        className="inline-flex max-w-full items-center gap-2 rounded-lg border border-[#DCE4F0] bg-[#F5F8FD] px-3 py-2 text-[11px] font-medium text-[#173B8F] transition-colors hover:border-[#173B8F] hover:bg-[#EDF3FC]"
+      >
+        <FileText className="h-3.5 w-3.5 shrink-0" />
+
+        <span className="text-[#718096]">
+          Presupuesto asociado
+        </span>
+
+        <span className="font-semibold">
+          {quotation.numero_presupuesto}
+        </span>
+
+        <ArrowRight className="h-3 w-3 shrink-0" />
+      </a>
+    </div>
+  );
+})()}
                             <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-3">
                               <div>
                                 <p className="text-[9px] font-semibold uppercase tracking-[0.14em] text-[#98A2B3]">
@@ -1558,7 +1690,40 @@ setProjectOwners((ownerData || []) as ProjectOwnerProfile[]);
                                     </button>
                                   </>
                                 )}
+{stripePaymentConfirmed && (
+  <>
+    {/* <button
+      type="button"
+      onClick={() =>
+        void handleStripeInvoice(document.data.id, "view")
+      }
+      aria-label={`Ver factura de Stripe de ${number}`}
+      title="Ver factura de Stripe"
+      className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#DCE2E9] bg-white text-[#667386] transition-colors hover:border-[#173B8F] hover:bg-[#F3F6FC] hover:text-[#173B8F]"
+    >
+      <FileText
+        className="h-4 w-4"
+        strokeWidth={1.7}
+      />
+    </button> */}
 
+   <button
+  type="button"
+  onClick={() =>
+    void handleStripeInvoice(document.data.id, "download")
+  }
+  aria-label={`Descargar factura de Stripe de ${number}`}
+  title="Descargar factura de Stripe"
+  className="inline-flex items-center gap-1.5 rounded-full border border-[#DCE2E9] bg-white px-3 py-2 text-[10px] font-semibold text-[#445166] transition-colors hover:border-[#173B8F] hover:bg-[#F3F6FC] hover:text-[#173B8F]"
+>
+  <Download
+    className="h-3.5 w-3.5"
+    strokeWidth={1.7}
+  />
+  Descargar factura de Stripe
+</button>
+  </>
+)}
                                 <button
                                   type="button"
                                   onClick={() => openDocument(document)}
@@ -1586,6 +1751,7 @@ setProjectOwners((ownerData || []) as ProjectOwnerProfile[]);
 
 function BillingDetail({
   document,
+  associatedQuotation,
   pdfOpened,
   setPdfOpened,
   projectName,
@@ -1594,11 +1760,13 @@ function BillingDetail({
   payments,
   onViewPdf,
   onDownloadPdf,
+  onStripeInvoice,
   hasPdf,
   overdue,
   originalInvoiceNumber,
 }: {
   document: BillingDocument;
+  associatedQuotation?: ClientQuotation;
   pdfOpened: boolean;
   setPdfOpened: (value: boolean) => void;
   projectName?: string;
@@ -1607,7 +1775,11 @@ function BillingDetail({
   payments: Payment[];
   onViewPdf: () => Promise<boolean>;
   onDownloadPdf: () => void;
-  hasPdf: boolean;
+onStripeInvoice: (
+    invoiceId: string,
+    action: "view" | "download",
+  ) => Promise<void>;
+    hasPdf: boolean;
   overdue: boolean;
   originalInvoiceNumber?: string;
 }) {
@@ -2035,7 +2207,27 @@ function BillingDetail({
         label="Responsable"
         value={projectOwnerLabel}
       />
+      {associatedQuotation && (
+  <div className="border-t border-[#EEF1F4] pt-4">
+    <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-[#98A2B3]">
+      Presupuesto asociado
+    </p>
+
+    <p className="mt-1 text-[12px] font-semibold text-[#26344A]">
+      {associatedQuotation.numero_presupuesto}
+    </p>
+
+    {associatedQuotation.titulo && (
+      <p className="mt-1 text-[10px] leading-4 text-[#718096]">
+        {associatedQuotation.titulo}
+      </p>
+    )}
+
+ <a href={`/area-cliente/presupuestos#quotation=${encodeURIComponent(associatedQuotation.id)}`} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#173B8F] transition-colors hover:text-[#102A66]" > Ver presupuesto <ArrowRight className="h-3.5 w-3.5" /> </a>
+  </div>
+)}
     </div>
+    
   </section>
 
   {/* ============================================================
@@ -2147,6 +2339,33 @@ function BillingDetail({
                 PaymentIntent registrado
               </p>
             )}
+            {payment.status === "succeeded" &&
+  normalize(data.estado) === "pagada" &&
+  payment.stripe_invoice_id && (
+    <div className="mt-3 flex flex-wrap items-center gap-2">
+      {/* <button
+        type="button"
+        onClick={() =>
+  void onStripeInvoice(data.id, "view")
+}
+        className="inline-flex items-center gap-1.5 rounded-full border border-[#DCE2E9] bg-white px-3 py-2 text-[10px] font-semibold text-[#445166] transition-colors hover:border-[#173B8F] hover:bg-[#F3F6FC] hover:text-[#173B8F]"
+      >
+        <FileText className="h-3.5 w-3.5" strokeWidth={1.7} />
+        Ver factura de Stripe
+      </button> */}
+
+      <button
+        type="button"
+        onClick={() =>
+  void onStripeInvoice(data.id, "download")
+}
+        className="inline-flex items-center gap-1.5 rounded-full border border-[#DCE2E9] bg-white px-3 py-2 text-[10px] font-semibold text-[#445166] transition-colors hover:border-[#173B8F] hover:bg-[#F3F6FC] hover:text-[#173B8F]"
+      >
+        <Download className="h-3.5 w-3.5" strokeWidth={1.7} />
+        Descargar factura de Stripe
+      </button>
+    </div>
+  )}
           </div>
         ))}
       </div>

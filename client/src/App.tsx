@@ -1,84 +1,49 @@
 import { useEffect } from "react";
+import { Route, Switch, Redirect } from "wouter";
+
 import ClientRoute from "@/components/ClientRoute";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
+
 import NotFound from "@/pages/NotFound";
-import { Route, Switch } from "wouter";
+import Auth from "@/pages/Auth";
+import ResetPassword from "@/pages/ResetPassword";
+// import QuotationView from "@/pages/QuotationView";
+import ClientArea from "@/pages/ClientArea";
+import Billing from "@/pages/Billing";
+import DocumentsList from "@/pages/DocumentsList";
+import ProjectsList from "@/components/ProjectsList";
+import Quotations from "@/pages/Quotations";
+import Support from "@/pages/Support";
+import ClientMaintenance from "@/pages/ClientMaintenance";
+
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import { AuthProvider } from "./contexts/AuthContext";
 
-
-import Home from "./pages/Home";
-import Auth from "./pages/Auth";
-import ResetPassword from "./pages/ResetPassword";
-import QuotationView from "./pages/QuotationView";
-import ClientArea from "./pages/ClientArea";
-import Billing from "./pages/Billing";
-import DocumentsList from "./pages/DocumentsList";
-import ProjectsList from "./components/ProjectsList";
-import Quotations from "./pages/Quotations";
-import Support from "./pages/Support";
-import ClientMaintenance from "./pages/ClientMaintenance";
-
-import PrivacyPolicy from "./pages/PrivacyPolicy";
-import CookiePolicy from "./pages/CookiePolicy";
-import TermsOfService from "./pages/TermsOfService";
-import LegalNotice from "./pages/LegalNotice";
-import CookieBanner from "./components/CookieBanner";
-
-import HowWeWorkGuide from "./pages/HowWeWorkGuide";
-import ServicesGuide from "./pages/ServicesGuide";
-import AboutUs from "./pages/WhoWeAre";
-import UserGuide from "./pages/UserGuide";
-import AuditConditions from "./pages/AuditConditions";
-
 function Router() {
   return (
     <Switch>
-      {/* Página principal */}
-      <Route path="/" component={Home} />
+      {/* Página principal: redirige al acceso de clientes */}
+      <Route path="/">
+        <Redirect to="/auth" />
+      </Route>
 
       {/* Autenticación de clientes */}
       <Route path="/auth" component={Auth} />
+
       <Route
         path="/auth/reset-password"
         component={ResetPassword}
       />
 
-      {/* Presupuesto individual */}
+      {/* Visualización individual de un presupuesto
       <Route
         path="/presupuesto/:id"
         component={QuotationView}
-      />
+      /> */}
 
-      {/* Guías públicas */}
-      <Route
-        path="/como-trabajamos"
-        component={HowWeWorkGuide}
-      />
-
-      <Route
-        path="/servicios"
-        component={ServicesGuide}
-      />
-
-      <Route
-        path="/quienes-somos"
-        component={AboutUs}
-      />
-
-      <Route
-        path="/guia-usuario"
-        component={UserGuide}
-      />
-
-      <Route
-        path="/condiciones-auditoria-gratuita"
-        component={AuditConditions}
-      />
-
-      {/* Área de cliente */}
+      {/* Área de clientes */}
       <Route
         path="/area-cliente"
         component={() => (
@@ -88,6 +53,7 @@ function Router() {
         )}
       />
 
+      {/* Proyectos */}
       <Route
         path="/area-cliente/proyectos"
         component={() => (
@@ -97,6 +63,7 @@ function Router() {
         )}
       />
 
+      {/* Presupuestos */}
       <Route
         path="/area-cliente/presupuestos"
         component={() => (
@@ -106,6 +73,7 @@ function Router() {
         )}
       />
 
+      {/* Facturación */}
       <Route
         path="/area-cliente/facturacion"
         component={() => (
@@ -114,14 +82,18 @@ function Router() {
           </ClientRoute>
         )}
       />
+
+      {/* Documentos */}
       <Route
-  path="/area-cliente/documentos"
-  component={() => (
-    <ClientRoute>
-      <DocumentsList />
-    </ClientRoute>
-  )}
-/>
+        path="/area-cliente/documentos"
+        component={() => (
+          <ClientRoute>
+            <DocumentsList />
+          </ClientRoute>
+        )}
+      />
+
+      {/* Soporte */}
       <Route
         path="/area-cliente/soporte"
         component={() => (
@@ -130,49 +102,39 @@ function Router() {
           </ClientRoute>
         )}
       />
-      <Route
-  path="/area-cliente/mantenimiento"
-  component={() => (
-    <ClientRoute>
-      <ClientMaintenance />
-    </ClientRoute>
-  )}
-/>
-<Route path="/area-cliente/mantenimiento/personalizado" component={ClientMaintenance} />
-<Route
-  path="/area-cliente/mantenimiento/planes"
-  component={() => (
-    <ClientRoute>
-      <ClientMaintenance />
-    </ClientRoute>
-  )}
-/>
 
-      {/* Documentación legal */}
+      {/* Mantenimiento */}
       <Route
-        path="/politica-privacidad"
-        component={PrivacyPolicy}
+        path="/area-cliente/mantenimiento"
+        component={() => (
+          <ClientRoute>
+            <ClientMaintenance />
+          </ClientRoute>
+        )}
       />
 
       <Route
-        path="/politica-cookies"
-        component={CookiePolicy}
+        path="/area-cliente/mantenimiento/personalizado"
+        component={() => (
+          <ClientRoute>
+            <ClientMaintenance />
+          </ClientRoute>
+        )}
       />
 
       <Route
-        path="/terminos"
-        component={TermsOfService}
-      />
-
-      <Route
-        path="/aviso-legal"
-        component={LegalNotice}
+        path="/area-cliente/mantenimiento/planes"
+        component={() => (
+          <ClientRoute>
+            <ClientMaintenance />
+          </ClientRoute>
+        )}
       />
 
       {/* Página 404 */}
       <Route path="/404" component={NotFound} />
 
-      {/* Ruta fallback */}
+      {/* Ruta alternativa para páginas inexistentes */}
       <Route component={NotFound} />
     </Switch>
   );
@@ -209,7 +171,6 @@ function App() {
           <TooltipProvider>
             <Toaster />
             <Router />
-            <CookieBanner />
           </TooltipProvider>
         </ThemeProvider>
       </AuthProvider>

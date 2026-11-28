@@ -1,0 +1,143 @@
+# Claude Code — modira-client
+
+## Alcance
+
+Este directorio es el portal privado para clientes de Modira. Trabaja solo en este proyecto cuando la tarea afecte a autenticación de clientes, área privada, proyectos, presupuestos, facturación, documentos, soporte o mantenimiento.
+
+Lee primero `..\CLAUDE.md` y después este archivo. No uses rutas ni supongas componentes de `modira-employee` o `modira-landing-clean` sin verificar explícitamente la dependencia.
+
+## Comandos
+
+Desde `modira-client`:
+
+```powershell
+npm install
+npm run dev
+npm run check
+npm run build
+npm run start
+npm test
+npm run format
+```
+
+El desarrollo arranca mediante `tsx watch server/_core/index.ts`. `build` genera el frontend Vite y empaqueta el servidor con esbuild. `db:push` es informativo: Drizzle fue retirado; las migraciones son Supabase.
+
+## Arquitectura
+
+```text
+client/src/main.tsx                 entrada React
+client/src/App.tsx                  Wouter y composición global
+client/src/pages/                   pantallas del portal
+client/src/components/              componentes de dominio y guards
+client/src/components/ui/           primitives Radix/shadcn
+client/src/contexts/                AuthContext y ThemeContext
+client/src/hooks/                   hooks reutilizables
+client/src/lib/                     Supabase, legales y utilidades
+client/src/services/                adaptadores de dominio
+client/src/types/                   tipos de dominio
+client/public/                      assets públicos
+server/_core/                       Express, Vite, tRPC y contexto
+server/routers.ts                   router raíz
+server/routers/                     admin y Stripe
+shared/                              tipos/constantes compartidos
+supabase/functions/                 Edge Functions
+supabase/migrations/                historial SQL ordenado
+scripts/                            diagnóstico y operación
+```
+
+## Rutas activas
+
+`client/src/App.tsx` es la autoridad de rutas:
+
+- `/` redirige a `/auth`.
+- `/auth` → `pages/Auth.tsx`.
+- `/auth/reset-password` → `pages/ResetPassword.tsx`.
+- `/area-cliente` → `pages/ClientArea.tsx` protegido por `ClientRoute`.
+- `/area-cliente/proyectos` → `components/ProjectsList.tsx`.
+- `/area-cliente/presupuestos` → `pages/Quotations.tsx`.
+- `/area-cliente/facturacion` → `pages/Billing.tsx`.
+- `/area-cliente/documentos` → `pages/DocumentsList.tsx`.
+- `/area-cliente/soporte` → `pages/Support.tsx`.
+- `/area-cliente/mantenimiento`, `/personalizado`, `/planes` → `pages/ClientMaintenance.tsx`.
+- `/404` y fallback → `pages/NotFound.tsx`.
+
+La ruta comentada de presupuesto individual no está activa.
+
+## Autenticación
+
+`client/src/contexts/AuthContext.tsx` usa Supabase Auth directamente:
+
+- `getSession` y `onAuthStateChange`.
+- Registro con email, contraseña, nombre, empresa, edad confirmada y captcha.
+- Login, logout, recuperación y actualización de contraseña.
+- Flujo `PASSWORD_RECOVERY`.
+- RPC `complete_registration_legal_requirements`.
+- RPC `get_current_registration_status`.
+
+`ClientRoute.tsx` es un guard de navegación, no un sistema de autorización de datos. No crear auth local, tablas de contraseñas ni endpoints tRPC de login.
+
+## Archivos de dominio prioritarios
+
+```text
+client/src/pages/ClientArea.tsx
+client/src/components/ProjectsList.tsx
+client/src/pages/Quotations.tsx
+client/src/pages/Billing.tsx
+client/src/pages/DocumentsList.tsx
+client/src/pages/Support.tsx
+client/src/pages/ClientMaintenance.tsx
+client/src/components/invoices/InvoiceTable.tsx
+client/src/services/invoices.ts
+client/src/types/invoice.ts
+client/src/lib/supabase.ts
+client/src/lib/legalDocuments.ts
+```
+
+## Backend y servicios
+
+```text
+server/_core/index.ts
+server/_core/context.ts
+server/_core/env.ts
+server/_core/trpc.ts
+server/_core/systemRouter.ts
+server/routers.ts
+server/routers/admin.ts
+server/routers/stripe.ts
+server/lib/supabase.ts
+supabase/functions/create-checkout-session/index.ts
+supabase/functions/generate-project-scope-document/index.ts
+supabase/functions/maintenance-stripe/index.ts
+supabase/functions/modira-ai/index.ts
+supabase/functions/process-account-deletion/index.ts
+supabase/functions/set-invoice-document-hash/index.ts
+supabase/functions/set-quotation-document-hash/index.ts
+supabase/functions/stripe-webhook/index.ts
+```
+
+Antes de modificar cobros, comprobar frontend, `server/routers/stripe.ts`, Edge Functions, firma del webhook, Storage y migraciones.
+
+## Base de datos y seguridad
+
+- Las migraciones SQL son históricas y no se deben reordenar ni borrar.
+- Buscar por dominio: `projects`, `quotations`, `invoices`, `documents`, `maintenance`, `support`, `ai`, `rbac`, `consent`.
+- Toda lectura/escritura sensible debe estar respaldada por RLS/RPC/Edge Function.
+- No confiar únicamente en la visibilidad de un botón o en `ClientRoute`.
+- No imprimir `.env` ni copiar claves a código, README, logs o respuestas.
+
+## Estilo de código
+
+- Mantener TypeScript estricto y los aliases existentes (`@/` cuando ya se usa).
+- Respetar React funcional, hooks y composición actual.
+- Reutilizar `client/src/components/ui/` antes de crear primitives nuevos.
+- Mantener clases Tailwind y tokens visuales del módulo; no introducir otra librería de estilos.
+- Mantener feedback mediante los componentes existentes, especialmente `sonner`.
+- Evitar refactors masivos no solicitados: cambiar el mínimo flujo necesario.
+- Al editar una pantalla grande, preservar sus flujos de sesión, carga, error y estados vacíos.
+
+## Validación
+
+1. `npm run check`.
+2. `npm run build` si se han tocado rutas, imports, servidor, configuración o assets.
+3. `npm test` si existe una prueba relevante o se ha cambiado lógica de dominio.
+4. Revisar que no aparecen secretos ni artefactos generados en el diff.

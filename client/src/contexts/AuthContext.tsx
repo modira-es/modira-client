@@ -16,16 +16,17 @@ interface AuthContextType {
   loading: boolean;
   isRecoverySession: boolean;
 
-  signUp: (
-    email: string,
-    password: string,
-    nombre: string,
-    empresa?: string,
-    captchaToken?: string
-  ) => Promise<{
-    success: boolean;
-    error?: string;
-  }>;
+signUp: (
+  email: string,
+  password: string,
+  nombre: string,
+  empresa: string | undefined,
+  ageConfirmed: boolean,
+  captchaToken?: string
+) => Promise<{
+  success: boolean;
+  error?: string;
+}>;
 
   completeRegistrationLegalRequirements: (
   termsAccepted: boolean,
@@ -132,13 +133,14 @@ export function AuthProvider({
     };
   }, []);
 
-  const signUp = async (
-    email: string,
-    password: string,
-    nombre: string,
-    empresa?: string,
-    captchaToken?: string
-  ): Promise<{
+ const signUp = async (
+  email: string,
+  password: string,
+  nombre: string,
+  empresa: string | undefined,
+  ageConfirmed: boolean,
+  captchaToken?: string
+): Promise<{
     success: boolean;
     error?: string;
   }> => {
@@ -150,9 +152,10 @@ export function AuthProvider({
     options: {
       emailRedirectTo: `${window.location.origin}/auth`,
       data: {
-        nombre,
-        empresa: empresa || null,
-      },
+  nombre,
+  empresa: empresa || null,
+  age_confirmed: ageConfirmed,
+},
       captchaToken,
     },
   });

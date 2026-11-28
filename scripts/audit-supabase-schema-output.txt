@@ -1,3 +1,0 @@
-{
-  "error": "password authentication failed for user \"postgres\""
-}

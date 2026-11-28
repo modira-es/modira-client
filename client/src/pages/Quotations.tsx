@@ -1928,7 +1928,7 @@ const handleSignAndAcceptQuotation = async (
                   const serviceCount = getServiceCount(
                     quotation.servicios_incluidos,
                   );
-
+const signedDocument = signedDocuments[quotation.id]?.[0];
                   return (
                     <article
                       key={quotation.id}
@@ -2043,65 +2043,95 @@ const handleSignAndAcceptQuotation = async (
                                 {quotation.workflow_version_label || quotation.quotation_version || 1}
                               </span>
 
-                              {quotation.document_path && (
-                                <>
-                                  <span className="hidden h-4 w-px bg-[#E5E9EE] sm:block" />
-
-                                  <span className="inline-flex items-center gap-1.5 text-[#7A8595]">
-                                    <Download
-                                      className="h-3.5 w-3.5 text-[#9AA4B2]"
-                                      strokeWidth={1.7}
-                                    />
-                                    PDF disponible
-                                  </span>
-                                </>
-                              )}
-
+                            
                               <div className="ml-auto flex items-center gap-2">
-                                {quotation.document_path && (
-                                  <>
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        void handleViewPdf(quotation)
-                                      }
-                                      aria-label={`Ver PDF de ${quotation.numero_presupuesto}`}
-                                      title="Ver PDF"
-                                      className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#DCE2E9] bg-white text-[#667386] transition-colors hover:border-[#173B8F] hover:bg-[#F3F6FC] hover:text-[#173B8F]"
-                                    >
-                                      <FileText
-                                        className="h-4 w-4"
-                                        strokeWidth={1.7}
-                                      />
-                                    </button>
+                                {(signedDocument?.signed_document_path || quotation.document_path) && (
+  <>
+    <span className="hidden h-4 w-px bg-[#E5E9EE] sm:block" />
 
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        void handleDownloadPdf(quotation)
-                                      }
-                                      aria-label={`Descargar PDF de ${quotation.numero_presupuesto}`}
-                                      title="Descargar PDF"
-                                      className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#DCE2E9] bg-white text-[#667386] transition-colors hover:border-[#173B8F] hover:bg-[#F3F6FC] hover:text-[#173B8F]"
-                                    >
-                                      <Download
-                                        className="h-4 w-4"
-                                        strokeWidth={1.7}
-                                      />
-                                    </button>
-                                  </>
-                                )}
+    <span className="inline-flex items-center gap-1.5 text-[#7A8595]">
+      <Download
+        className="h-3.5 w-3.5 text-[#9AA4B2]"
+        strokeWidth={1.7}
+      />
+      {signedDocument?.signed_document_path
+        ? "PDF firmado disponible"
+        : "PDF disponible"}
+    </span>
+  </>
+)}
 
-                                <button
-                                  type="button"
-                                  onClick={() => openQuotation(quotation.id)}
-                                  className="inline-flex items-center gap-1.5 font-semibold text-[#173B8F] transition-all hover:gap-2 hover:text-[#102A66]"
-                                >
-                                  Consultar presupuesto
-                                  <ArrowRight
-                                    className="h-3.5 w-3.5"
-                                  />
-                                </button>
+<div className="ml-auto flex items-center gap-2">
+  {signedDocument?.signed_document_path ? (
+    <>
+      <button
+        type="button"
+        onClick={() => void handleViewSignedDocument(signedDocument)}
+        aria-label={`Ver PDF firmado de ${quotation.numero_presupuesto}`}
+        title="Ver PDF firmado"
+        className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#CDE8D8] bg-white text-[#247A49] transition-colors hover:bg-[#ECF8F1]"
+      >
+        <FileText
+          className="h-4 w-4"
+          strokeWidth={1.7}
+        />
+      </button>
+
+      <button
+        type="button"
+        onClick={() => void handleDownloadSignedDocument(signedDocument)}
+        aria-label={`Descargar PDF firmado de ${quotation.numero_presupuesto}`}
+        title="Descargar PDF firmado"
+        className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#CDE8D8] bg-white text-[#247A49] transition-colors hover:bg-[#ECF8F1]"
+      >
+        <Download
+          className="h-4 w-4"
+          strokeWidth={1.7}
+        />
+      </button>
+    </>
+  ) : (
+    quotation.document_path && (
+      <>
+        <button
+          type="button"
+          onClick={() => void handleViewPdf(quotation)}
+          aria-label={`Ver PDF de ${quotation.numero_presupuesto}`}
+          title="Ver PDF"
+          className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#DCE2E9] bg-white text-[#667386] transition-colors hover:border-[#173B8F] hover:bg-[#F3F6FC] hover:text-[#173B8F]"
+        >
+          <FileText
+            className="h-4 w-4"
+            strokeWidth={1.7}
+          />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => void handleDownloadPdf(quotation)}
+          aria-label={`Descargar PDF de ${quotation.numero_presupuesto}`}
+          title="Descargar PDF"
+          className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#DCE2E9] bg-white text-[#667386] transition-colors hover:border-[#173B8F] hover:bg-[#F3F6FC] hover:text-[#173B8F]"
+        >
+          <Download
+            className="h-4 w-4"
+            strokeWidth={1.7}
+          />
+        </button>
+      </>
+    )
+  )}
+
+  <button
+    type="button"
+    onClick={() => openQuotation(quotation.id)}
+    className="inline-flex items-center gap-1.5 font-semibold text-[#173B8F] transition-all hover:gap-2 hover:text-[#102A66]"
+  >
+    Consultar presupuesto
+    <ArrowRight className="h-3.5 w-3.5" />
+  </button>
+</div>
+                              
                               </div>
                             </div>
                           </div>

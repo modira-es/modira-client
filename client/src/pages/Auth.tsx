@@ -89,7 +89,8 @@ export default function Auth() {
       terms: false,
       privacy: false,
     });
-
+const [ageConfirmed, setAgeConfirmed] =
+  useState(false);
   const handleLogin = async (
     e: React.FormEvent
   ) => {
@@ -218,7 +219,12 @@ export default function Auth() {
       );
       return;
     }
-
+if (!ageConfirmed) {
+  setError(
+    "Debes declarar que eres mayor de edad para crear una cuenta."
+  );
+  return;
+}
     if (!captchaToken) {
       setError(
         "Completa la verificación de seguridad antes de registrarte."
@@ -229,13 +235,14 @@ export default function Auth() {
     setLoading(true);
 
     try {
-      const result = await signUp(
-        registerForm.email,
-        registerForm.password,
-        registerForm.nombre,
-        registerForm.empresa,
-        captchaToken
-      );
+     const result = await signUp(
+  registerForm.email,
+  registerForm.password,
+  registerForm.nombre,
+  registerForm.empresa,
+  ageConfirmed,
+  captchaToken
+);
 
       if (!result.success) {
         setError(
@@ -277,7 +284,7 @@ export default function Auth() {
           terms: false,
           privacy: false,
         });
-
+setAgeConfirmed(false);
         setCaptchaToken(null);
       }, 2500);
     } catch (err: any) {
@@ -890,9 +897,23 @@ export default function Auth() {
   y he sido informado/a sobre el tratamiento de mis datos personales.
 </span>
                 </label>
+<label className="flex items-start gap-3 cursor-pointer">
+  <input
+    type="checkbox"
+    checked={ageConfirmed}
+    onChange={(e) =>
+      setAgeConfirmed(e.target.checked)
+    }
+    disabled={loading || authLoading}
+    className="mt-1 h-4 w-4 shrink-0"
+  />
 
+  <span className="text-sm text-gray-700">
+    Declaro que soy mayor de edad.
+  </span>
+</label>
                 <p className="text-xs text-[#8B1E3F]">
-  Ambos campos son obligatorios.
+  Los tres campos son obligatorios para registrarte.
 </p>
               </div>
 <div className="flex justify-center pt-2">
@@ -923,7 +944,8 @@ export default function Auth() {
                 disabled={
                   loading ||
                   authLoading ||
-                  !legalComplete
+                  !legalComplete||
+  !ageConfirmed
                 }
               >
                 {loading ||
@@ -1053,7 +1075,8 @@ export default function Auth() {
                 disabled={
                   loading ||
                   authLoading ||
-                  !legalComplete
+                  !legalComplete||
+  !ageConfirmed
                 }
               >
                 {loading ||
