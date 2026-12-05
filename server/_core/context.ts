@@ -35,10 +35,8 @@ export async function createContext(
           profile = {
             ...data,
             companyId: data.company_id,
-            avatarUrl: data.avatar_url,
             fechaRegistro: data.fecha_registro,
             fechaUltimoLogin: data.fecha_ultimo_login,
-            lastSeenAt: data.last_seen_at,
             createdAt: data.created_at,
             updatedAt: data.updated_at,
           } as Profile;

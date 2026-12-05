@@ -1,0 +1,605 @@
+/* ==========================================================================
+   MODIRA CLIENT · TEMA «LA MISMA SEÑAL, MÁS CERCA»
+   Fuente: modira-client/Identidad visual Cliente (Claude Design).
+   - Hereda de la landing (Sistema Señal) tokens, tipografía, luces de estado
+     y tarjeta de metal. Densidad de portal: texto a 15 px, tarjetas de radio 18.
+   - El color primario es una preferencia del cliente: clases en <html>
+     .acc-verde (por defecto) | .acc-azul | .acc-naranja | .acc-gris.
+     El modo oscuro va con .dark (la variante dark: de Tailwind depende de ella).
+   - El primario colorea: botón principal, enlaces, elemento activo del menú,
+     foco de teclado, barras de progreso, la cifra destacada y el avatar.
+     Nunca colorea: estados, logo, tarjeta de metal, fondos ni textos largos.
+   - Desde la remodelación de 2026-12 este archivo YA NO es idéntico al de
+     modira-employee: el portal de clientes tiene identidad propia.
+   ========================================================================== */
+
+@font-face {
+  font-family: "Modira Wordmark";
+  src: url("/Fonts/Highwaygothicplus30-Modira.otf") format("opentype");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: "Schibsted Grotesk";
+  src: url("/Fonts/schibsted-grotesk.woff2") format("woff2");
+  font-weight: 400 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Inter Tight";
+  src: url("/Fonts/inter-tight.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("/Fonts/jetbrains-mono-500.woff2") format("woff2");
+  font-weight: 400 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* --------------------------------------------------------------------------
+   MODO CLARO («Señal, a plena luz»)
+   -------------------------------------------------------------------------- */
+:root {
+  color-scheme: light;
+
+  /* Primario (verde por defecto). Relleno · texto/icono · tinta sobre relleno */
+  --acc: #0B7A41;
+  --acc-t: #0B7A41;
+  --acc-ink: #FFFFFF;
+  --acc-soft-a: 10%;
+
+  --m-canvas: #F5F4F0;
+  --m-band: #ECEBE6;
+  --m-surface: #FFFFFF;
+  --m-surface-2: #F7F6F3;
+  --m-surface-3: #ECEBE6;
+  --m-elevated: #FFFFFF;
+  --m-line: #D9D8D2;
+  --m-line-subtle: #E6E5E0;
+  --m-divider: #EDECE7;
+  --m-line-strong: #868C93;
+  --m-ink: #0F1216;
+  --m-ink-2: #2F353C;
+  --m-ink-muted: #4A5159;
+  --m-ink-faint: #6B727A;
+
+  /* Estados: color fijo, nunca cambian con el primario */
+  --m-success: #0B7A41;
+  --m-success-dot: #16B865;
+  --m-success-bg: #E3F4EA;
+  --m-success-line: #BFE3CC;
+  --m-success-fill: #0B7A41;
+  --m-warning: #8A5300;
+  --m-warning-dot: #E99A16;
+  --m-warning-bg: #FBEFD9;
+  --m-warning-line: #EFD8AE;
+  --m-warning-fill: #8A5300;
+  --m-danger: #B4232A;
+  --m-danger-dot: #E5484D;
+  --m-danger-bg: #FBE9E9;
+  --m-danger-line: #F1CBCC;
+  --m-danger-fill: #B4232A;
+  --m-danger-fill-hover: #951C22;
+  --m-sched: #6B727A;
+  --m-sched-dot: #8A929B;
+  --m-sched-bg: #EEEDE9;
+  /* Categorías secundarias (pocas apariciones): tonos apagados */
+  --m-plum: #6E3F86;
+  --m-plum-bg: #F1EAF5;
+  --m-plum-line: #DFD0E8;
+  --m-aqua: #0E6A62;
+  --m-aqua-bg: #E2F1EF;
+  --m-aqua-line: #C3E3DE;
+
+  /* Banda oscura (paneles de marca, 404, acceso): oscura en ambos modos */
+  --m-navy: #0D1013;
+  --m-navy-2: #171B20;
+  --m-navy-line: #23282E;
+  --m-on-navy: #FFFFFF;
+  --m-on-navy-2: #C9CED3;
+  --m-on-navy-3: #A3AAB2;
+  --m-on-navy-4: #8C939B;
+
+  --m-scrim: rgba(15, 18, 22, 0.48);
+  --m-nav-hover: rgba(15, 18, 22, 0.05);
+  --m-glass: rgba(245, 244, 240, 0.86);
+
+  --m-chart-grid: #ECEBE6;
+  --m-chart-axis: #D9D8D2;
+  --m-chart-2: #8A929B;
+  --m-chart-3: #4A5159;
+  --m-chart-4: #C9CED3;
+
+  /* Tarjeta de metal: aluminio cepillado */
+  --m-metal: linear-gradient(150deg, rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0.1) 42%, rgba(255, 255, 255, 0.55)),
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.03) 0 1px, transparent 1px 3px),
+    linear-gradient(160deg, #E9EBEC, #B9BEC3 58%, #D8DBDE);
+  --m-metal-line: rgba(15, 18, 22, 0.14);
+  --m-metal-fg: #14171B;
+  --m-metal-fg2: #3B4148;
+  --m-metal-glare: rgba(255, 255, 255, 0.75);
+  --m-metal-shadow: 0 30px 60px -30px rgba(30, 35, 40, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+
+  --m-shadow-sm: 0 1px 2px rgba(15, 18, 22, 0.05);
+  --m-shadow-md: 0 8px 24px -8px rgba(15, 18, 22, 0.14), 0 1px 3px rgba(15, 18, 22, 0.06);
+  --m-shadow-lg: 0 30px 70px -24px rgba(30, 35, 40, 0.35);
+
+  --font-ui: "Inter Tight", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-disp: "Schibsted Grotesk", "Inter Tight", system-ui, sans-serif;
+  --font-mono-ui: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+  --font-wordmark: "Modira Wordmark", "Arial Narrow", system-ui, sans-serif;
+
+  /* Movimiento (Sistema Señal, más contenido en el portal) */
+  --m-duration-fast: 150ms;
+  --m-duration-base: 200ms;
+  --m-duration-slow: 250ms;
+  --m-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --m-ease-enter: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --m-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --m-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+
+  --m-sidebar-w: 248px;
+}
+
+/* --------------------------------------------------------------------------
+   MODO OSCURO (el de la identidad)
+   -------------------------------------------------------------------------- */
+:root.dark {
+  color-scheme: dark;
+
+  --acc: #3DDC84;
+  --acc-t: #3DDC84;
+  --acc-ink: #04110A;
+  --acc-soft-a: 14%;
+
+  --m-canvas: #0A0C0F;
+  --m-band: #0D1013;
+  --m-surface: #111519;
+  --m-surface-2: #161A1F;
+  --m-surface-3: #1C2127;
+  --m-elevated: #161A1F;
+  --m-line: #2A3037;
+  --m-line-subtle: #1F2429;
+  --m-divider: #1A1F24;
+  --m-line-strong: #5F666E;
+  --m-ink: #EEF0EC;
+  --m-ink-2: #C9CED3;
+  --m-ink-muted: #A3AAB2;
+  --m-ink-faint: #8A919A;
+
+  --m-success: #3DDC84;
+  --m-success-dot: #3DDC84;
+  --m-success-bg: #12201A;
+  --m-success-line: #1F3B2C;
+  --m-success-fill: #12804A;
+  --m-warning: #F5B13D;
+  --m-warning-dot: #F5B13D;
+  --m-warning-bg: #221B0F;
+  --m-warning-line: #44361A;
+  --m-warning-fill: #9A6100;
+  --m-danger: #FF6369;
+  --m-danger-dot: #FF6369;
+  --m-danger-bg: #2A1316;
+  --m-danger-line: #4D2328;
+  --m-danger-fill: #C42F36;
+  --m-danger-fill-hover: #A9262C;
+  --m-sched: #A3AAB2;
+  --m-sched-dot: #8A929B;
+  --m-sched-bg: #1A1E23;
+  --m-plum: #CDA4E2;
+  --m-plum-bg: #211A28;
+  --m-plum-line: #3C2F48;
+  --m-aqua: #6FD1C4;
+  --m-aqua-bg: #10221F;
+  --m-aqua-line: #1E3D38;
+
+  --m-navy: #0D1013;
+  --m-navy-2: #171B20;
+  --m-navy-line: #23282E;
+
+  --m-scrim: rgba(0, 0, 0, 0.62);
+  --m-nav-hover: rgba(255, 255, 255, 0.05);
+  --m-glass: rgba(10, 12, 15, 0.82);
+
+  --m-chart-grid: #1A1F24;
+  --m-chart-axis: #2A3037;
+  --m-chart-2: #8A929B;
+  --m-chart-3: #C9CED3;
+  --m-chart-4: #4B5258;
+
+  --m-metal: linear-gradient(150deg, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.02) 42%, rgba(255, 255, 255, 0.09)),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.028) 0 1px, transparent 1px 3px),
+    linear-gradient(160deg, #454C55, #1B1F24 58%, #30363E);
+  --m-metal-line: rgba(255, 255, 255, 0.2);
+  --m-metal-fg: #F4F5F2;
+  --m-metal-fg2: #C9CED3;
+  --m-metal-glare: rgba(255, 255, 255, 0.22);
+  --m-metal-shadow: 0 40px 80px -30px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.24);
+
+  --m-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --m-shadow-md: 0 10px 30px -10px rgba(0, 0, 0, 0.6), 0 1px 3px rgba(0, 0, 0, 0.4);
+  --m-shadow-lg: 0 30px 80px -20px rgba(0, 0, 0, 0.7);
+}
+
+/* --------------------------------------------------------------------------
+   COLOR PRIMARIO · 4 opciones × 2 modos (todas las combinaciones pasan AA)
+   El naranja es rojizo a propósito: no se confunde con el ámbar de revisión.
+   -------------------------------------------------------------------------- */
+:root.acc-azul { --acc: #2450D8; --acc-t: #2450D8; --acc-ink: #FFFFFF; --acc-soft-a: 10%; }
+:root.dark.acc-azul { --acc: #5B8CFF; --acc-t: #86A8FF; --acc-ink: #050B1A; --acc-soft-a: 16%; }
+:root.acc-naranja { --acc: #C2410C; --acc-t: #B23A0A; --acc-ink: #FFFFFF; --acc-soft-a: 10%; }
+:root.dark.acc-naranja { --acc: #FF7A45; --acc-t: #FF936B; --acc-ink: #1A0A03; --acc-soft-a: 15%; }
+:root.acc-gris { --acc: #2F353C; --acc-t: #2F353C; --acc-ink: #FFFFFF; --acc-soft-a: 9%; }
+:root.dark.acc-gris { --acc: #D3D7DB; --acc-t: #E3E6E9; --acc-ink: #0A0C0F; --acc-soft-a: 12%; }
+
+/* Derivados del primario: se recalculan solos con cada combinación */
+:root {
+  --m-brand: var(--acc);
+  --m-brand-hover: color-mix(in oklab, var(--acc) 84%, black);
+  --m-brand-active: color-mix(in oklab, var(--acc) 72%, black);
+  --m-brand-ink: var(--acc-t);
+  --m-on-brand: var(--acc-ink);
+  --m-brand-soft: color-mix(in srgb, var(--acc) var(--acc-soft-a), transparent);
+  --m-brand-soft-2: color-mix(in srgb, var(--acc) calc(var(--acc-soft-a) + 8%), transparent);
+  --m-brand-line: color-mix(in srgb, var(--acc) 38%, transparent);
+  --m-accent: var(--acc-t);
+  --m-focus: 0 0 0 3px color-mix(in srgb, var(--acc-t) 45%, transparent);
+  --m-chart-1: var(--acc);
+  --m-chart-emphasis: var(--acc-t);
+}
+:root.dark {
+  --m-brand-hover: color-mix(in oklab, var(--acc) 80%, white);
+  --m-brand-active: color-mix(in oklab, var(--acc) 88%, black);
+}
+
+/* shadcn/ui: alias a los tokens */
+:root {
+  --radius: 0.75rem;
+  --background: var(--m-canvas);
+  --foreground: var(--m-ink);
+  --card: var(--m-surface);
+  --card-foreground: var(--m-ink);
+  --popover: var(--m-elevated);
+  --popover-foreground: var(--m-ink);
+  --primary: var(--m-brand);
+  --primary-foreground: var(--m-on-brand);
+  --secondary: var(--m-surface-2);
+  --secondary-foreground: var(--m-ink);
+  --muted: var(--m-surface-3);
+  --muted-foreground: var(--m-ink-muted);
+  --accent: var(--m-brand-soft);
+  --accent-foreground: var(--m-brand-ink);
+  --destructive: var(--m-danger-fill);
+  --destructive-foreground: #FFFFFF;
+  --border: var(--m-line-subtle);
+  --input: var(--m-line);
+  --ring: var(--m-accent);
+  --chart-1: var(--m-chart-1);
+  --chart-2: var(--m-chart-2);
+  --chart-3: var(--m-chart-3);
+  --chart-4: var(--m-chart-4);
+  --chart-5: var(--m-chart-emphasis);
+  --sidebar: var(--m-band);
+  --sidebar-foreground: var(--m-ink-muted);
+  --sidebar-primary: var(--m-brand);
+  --sidebar-primary-foreground: var(--m-on-brand);
+  --sidebar-accent: var(--m-nav-hover);
+  --sidebar-accent-foreground: var(--m-ink);
+  --sidebar-border: var(--m-line-subtle);
+  --sidebar-ring: var(--m-accent);
+}
+
+@theme inline {
+  --color-canvas: var(--m-canvas);
+  --color-band: var(--m-band);
+  --color-surface: var(--m-surface);
+  --color-surface-2: var(--m-surface-2);
+  --color-surface-3: var(--m-surface-3);
+  --color-elevated: var(--m-elevated);
+  --color-line: var(--m-line);
+  --color-line-subtle: var(--m-line-subtle);
+  --color-line-strong: var(--m-line-strong);
+  --color-divider: var(--m-divider);
+  --color-ink: var(--m-ink);
+  --color-ink-2: var(--m-ink-2);
+  --color-ink-muted: var(--m-ink-muted);
+  --color-ink-faint: var(--m-ink-faint);
+  --color-brand: var(--m-brand);
+  --color-brand-hover: var(--m-brand-hover);
+  --color-brand-active: var(--m-brand-active);
+  --color-brand-ink: var(--m-brand-ink);
+  --color-brand-soft: var(--m-brand-soft);
+  --color-brand-soft-2: var(--m-brand-soft-2);
+  --color-brand-line: var(--m-brand-line);
+  --color-on-brand: var(--m-on-brand);
+  --color-focus: var(--m-accent);
+  --color-navy: var(--m-navy);
+  --color-navy-2: var(--m-navy-2);
+  --color-navy-line: var(--m-navy-line);
+  --color-on-navy: var(--m-on-navy);
+  --color-on-navy-2: var(--m-on-navy-2);
+  --color-on-navy-3: var(--m-on-navy-3);
+  --color-on-navy-4: var(--m-on-navy-4);
+  --color-success: var(--m-success);
+  --color-success-dot: var(--m-success-dot);
+  --color-success-bg: var(--m-success-bg);
+  --color-success-line: var(--m-success-line);
+  --color-success-fill: var(--m-success-fill);
+  --color-warning: var(--m-warning);
+  --color-warning-dot: var(--m-warning-dot);
+  --color-warning-bg: var(--m-warning-bg);
+  --color-warning-line: var(--m-warning-line);
+  --color-warning-fill: var(--m-warning-fill);
+  --color-danger: var(--m-danger);
+  --color-danger-dot: var(--m-danger-dot);
+  --color-danger-bg: var(--m-danger-bg);
+  --color-danger-line: var(--m-danger-line);
+  --color-danger-fill: var(--m-danger-fill);
+  --color-danger-fill-hover: var(--m-danger-fill-hover);
+  --color-sched: var(--m-sched);
+  --color-sched-dot: var(--m-sched-dot);
+  --color-sched-bg: var(--m-sched-bg);
+  --color-plum: var(--m-plum);
+  --color-plum-bg: var(--m-plum-bg);
+  --color-plum-line: var(--m-plum-line);
+  --color-aqua: var(--m-aqua);
+  --color-aqua-bg: var(--m-aqua-bg);
+  --color-aqua-line: var(--m-aqua-line);
+  --color-scrim: var(--m-scrim);
+  --color-chart-1: var(--m-chart-1);
+  --color-chart-2: var(--m-chart-2);
+  --color-chart-3: var(--m-chart-3);
+  --color-chart-4: var(--m-chart-4);
+  --color-chart-emphasis: var(--m-chart-emphasis);
+  --color-chart-grid: var(--m-chart-grid);
+
+  /* shadcn/ui */
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  /* Tipografía: Inter Tight (interfaz), Schibsted Grotesk (títulos y cifras),
+     JetBrains Mono (etiquetas). */
+  --font-sans: var(--font-ui);
+  --font-display: var(--font-disp);
+  --font-mono: var(--font-mono-ui);
+  --font-wordmark: var(--font-wordmark);
+
+  /* Radios del portal: tarjetas 18, controles 10-12, botones en píldora */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-2xl: 18px;
+  --radius-3xl: 20px;
+  --radius-4xl: 24px;
+
+  --shadow-xs: var(--m-shadow-sm);
+  --shadow-sm: var(--m-shadow-sm);
+  --shadow: var(--m-shadow-sm);
+  --shadow-md: var(--m-shadow-md);
+  --shadow-lg: var(--m-shadow-md);
+  --shadow-xl: var(--m-shadow-lg);
+  --shadow-2xl: var(--m-shadow-lg);
+
+  --ease-standard: var(--m-ease);
+}
+
+/* ==========================================================================
+   Base
+   ========================================================================== */
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    scroll-padding-top: 88px; /* WCAG 2.4.11: el foco no queda bajo la barra fija */
+  }
+
+  /* Lo que vive dentro de la barra fija o de un menú emergente ya está a la
+     vista: sin esto, enfocarlo (abrir o cerrar el menú de la cuenta, el
+     calendario o los avisos) desplazaba la página hacia arriba para dejarlo
+     por debajo de los 88 px de scroll-padding-top. */
+  .m-topbar,
+  .m-topbar *,
+  [data-radix-popper-content-wrapper],
+  [data-radix-popper-content-wrapper] * {
+    scroll-margin-top: -88px;
+  }
+
+  body {
+    margin: 0;
+    font-family: var(--font-ui);
+    font-size: 15px;
+    line-height: 1.5;
+    color: var(--m-ink);
+    background: var(--m-canvas);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-disp);
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+    color: inherit;
+  }
+  h5, h6 {
+    font-family: var(--font-ui);
+    font-weight: 600;
+    color: inherit;
+  }
+
+  a { text-underline-offset: 3px; }
+
+  ::selection {
+    background: var(--m-brand-soft-2);
+    color: var(--m-ink);
+  }
+
+  table td, table th, time, .tnum {
+    font-variant-numeric: tabular-nums;
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--m-ink-faint);
+    opacity: 1;
+  }
+
+  /* Foco de teclado: usa el color primario (texto), 3:1 sobre cualquier fondo */
+  :focus-visible {
+    outline: 2px solid var(--m-accent);
+    outline-offset: 2px;
+  }
+
+  input:focus-visible,
+  textarea:focus-visible,
+  select:focus-visible {
+    outline: none;
+    border-color: var(--m-accent);
+    box-shadow: var(--m-focus);
+  }
+
+  * {
+    scrollbar-color: var(--m-line-strong) transparent;
+  }
+}
+
+.theme-switching *,
+.theme-switching *::before,
+.theme-switching *::after {
+  transition: none !important;
+}
+
+/* Logotipo: Highway Gothic SOLO en el nombre MODIRA; siempre color de texto */
+.modira-font,
+.modira-wordmark {
+  font-family: var(--font-wordmark) !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.02em;
+}
+
+/* ==========================================================================
+   Utilidades de la escala del portal
+   H1 32 · H2 20 · KPI 44 · interfaz 15 · etiqueta mono 11
+   ========================================================================== */
+.m-disp { font-family: var(--font-disp); font-weight: 700; letter-spacing: -0.03em; line-height: 1.06; }
+.m-display { font-family: var(--font-disp); font-size: 32px; line-height: 1.1; font-weight: 700; letter-spacing: -0.03em; }
+.m-h1 { font-family: var(--font-disp); font-size: 26px; line-height: 1.15; font-weight: 700; letter-spacing: -0.025em; }
+.m-h2 { font-family: var(--font-disp); font-size: 20px; line-height: 1.2; font-weight: 600; letter-spacing: -0.02em; }
+.m-h3 { font-family: var(--font-disp); font-size: 16px; line-height: 1.3; font-weight: 600; letter-spacing: -0.01em; }
+.m-mono,
+.m-label,
+.m-overline {
+  font-family: var(--font-mono-ui);
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 500;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+.m-num {
+  font-family: var(--font-disp);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.m-num-xl { font-family: var(--font-disp); font-size: 44px; line-height: 1; font-weight: 700; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.m-num-md { font-family: var(--font-disp); font-size: 28px; line-height: 1.05; font-weight: 700; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.m-num-lg { font-family: var(--font-disp); font-size: 22px; line-height: 1.1; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.m-ref { font-family: var(--font-mono-ui); font-size: 12px; line-height: 18px; font-weight: 500; letter-spacing: 0.02em; font-variant-numeric: tabular-nums; }
+@media (max-width: 639px) {
+  .m-num-xl { font-size: 36px; }
+  .m-display { font-size: 28px; }
+}
+
+/* Luces de estado: punto + palabra, nunca solo color */
+.m-dot {
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--m-sched-dot);
+}
+.m-dot[data-tone="success"] { background: var(--m-success-dot); box-shadow: 0 0 0 4px color-mix(in srgb, var(--m-success-dot) 16%, transparent); }
+.m-dot[data-tone="warning"] { background: var(--m-warning-dot); }
+.m-dot[data-tone="danger"] { background: var(--m-danger-dot); }
+.m-dot[data-tone="brand"] { background: var(--m-brand); }
+
+/* Tarjeta de metal (contrato). No cambia con el color primario. */
+.m-metal {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  border: 1px solid var(--m-metal-line);
+  background: var(--m-metal);
+  box-shadow: var(--m-metal-shadow);
+  color: var(--m-metal-fg);
+  transition: transform 350ms var(--m-ease);
+  transform-style: preserve-3d;
+}
+.m-metal::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(circle at var(--mx, 30%) var(--my, 20%), var(--m-metal-glare), transparent 50%);
+}
+
+/* Esqueleto de carga */
+@keyframes m-shimmer {
+  0% { background-position: 100% 0; }
+  100% { background-position: -100% 0; }
+}
+.m-skeleton {
+  background: linear-gradient(90deg, var(--m-surface-2) 25%, var(--m-surface-3) 50%, var(--m-surface-2) 75%);
+  background-size: 200% 100%;
+  animation: m-shimmer 1.4s ease-in-out infinite;
+  border-radius: 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media print {
+  :root.dark { color-scheme: light; }
+}

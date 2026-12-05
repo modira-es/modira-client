@@ -1,5 +1,6 @@
 import React, {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useState,
@@ -76,6 +77,21 @@ export const AuthContext =
   createContext<AuthContextType | undefined>(
     undefined
   );
+
+/**
+ * Mensajes de Auth aptos para el usuario. No distinguen "no existe",
+ * "contraseña incorrecta" ni "correo sin confirmar" (enumeración de cuentas).
+ */
+function publicAuthError(error: { message?: string } | null, kind: "signin" | "signup"): string {
+  const raw = error?.message ?? "";
+  if (/rate|too many|429/i.test(raw)) return "Demasiados intentos. Espera unos minutos y vuelve a probar.";
+  if (/captcha/i.test(raw)) return "No se ha podido verificar que no eres un robot. Recarga la página e inténtalo de nuevo.";
+  if (kind === "signup") {
+    if (/weak|pwned|leaked|password/i.test(raw)) return "Esa contraseña no es válida o aparece en filtraciones conocidas. Elige otra más larga y única.";
+    return "No se ha podido completar el registro. Revisa los datos e inténtalo de nuevo.";
+  }
+  return "Correo o contraseña incorrectos.";
+}
 
 export function AuthProvider({
   children,
@@ -163,7 +179,7 @@ export function AuthProvider({
       if (error) {
         return {
           success: false,
-          error: error.message,
+          error: publicAuthError(error, "signup"),
         };
       }
 
@@ -259,7 +275,8 @@ export function AuthProvider({
    * pending_legal no puede depender de la lectura directa
    * de profiles.
    */
-  const getRegistrationStatus = async (): Promise<{
+  // useCallback: referencia estable para el guard ClientRoute.
+  const getRegistrationStatus = useCallback(async (): Promise<{
     success: boolean;
     status?: string;
     error?: string;
@@ -304,7 +321,7 @@ export function AuthProvider({
           "No se ha podido comprobar el estado del registro.",
       };
     }
-  };
+  }, []);
 
   const signIn = async (
     email: string,
@@ -327,7 +344,7 @@ export function AuthProvider({
       if (error) {
         return {
           success: false,
-          error: error.message,
+          error: publicAuthError(error, "signin"),
         };
       }
 
@@ -347,7 +364,7 @@ export function AuthProvider({
     }
   };
 
-  const signOut = async (): Promise<{
+  const signOut = useCallback(async (): Promise<{
     success: boolean;
     error?: string;
   }> => {
@@ -376,7 +393,7 @@ export function AuthProvider({
         error: "Error during sign out",
       };
     }
-  };
+  }, []);
 
   const resetPassword = async (
     email: string,

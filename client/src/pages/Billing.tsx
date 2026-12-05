@@ -1,3 +1,4 @@
+import { StatGrid } from "@/components/modira/PageKit";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useLocation } from "wouter";
@@ -238,26 +239,26 @@ const getInvoiceTypeLabel = (invoice: Invoice) =>
 const statusClasses = (status: string) => {
   switch (normalize(status)) {
     case "pagada":
-      return "bg-[#ECF8F1] text-[#247A49] border-[#CDE8D8]";
+      return "bg-success-bg text-success border-success-line";
     case "vencida":
-      return "bg-[#FFF6E7] text-[#A56A00] border-[#F0DEB7]";
+      return "bg-danger-bg text-danger border-danger-line";
     case "cancelada":
-      return "bg-[#F4F6F8] text-[#667386] border-[#E0E5EA]";
+      return "bg-surface-3 text-ink-2 border-line-subtle";
     default:
-      return "bg-[#F3F0F6] text-[#4B3E57] border-[#DDD7E5]";
+      return "bg-warning-bg text-warning border-warning-line";
   }
 };
 
 const statusDot = (status: string) => {
   switch (normalize(status)) {
     case "pagada":
-      return "bg-[#247A49]";
+      return "bg-success-fill";
     case "vencida":
-      return "bg-[#A56A00]";
+      return "bg-danger-fill";
     case "cancelada":
-      return "bg-[#98A2B3]";
+      return "bg-ink-faint";
     default:
-      return "bg-[#4B3E57]";
+      return "bg-warning-fill";
   }
 };
 
@@ -273,11 +274,11 @@ const SectionTitle = ({
   <div className="mb-5 flex items-end justify-between gap-4">
     <div className="min-w-0">
       {eyebrow && (
-        <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#7C8797]">
+        <p className="mb-1 m-mono text-ink-muted">
           {eyebrow}
         </p>
       )}
-      <h2 className="text-xl font-semibold tracking-tight text-[#182A45] sm:text-2xl">
+      <h2 className="m-h2 text-ink sm:text-[22px]">
         {title}
       </h2>
     </div>
@@ -285,173 +286,21 @@ const SectionTitle = ({
   </div>
 );
 
-const ClientAreaSidebar = ({
-  isOpen,
-  onToggle,
-  location,
-  onNavigate,
-  onLogout,
-}: {
+/*
+ * La navegación del área de cliente vive ahora en el armazón compartido
+ * (components/ClientShell.tsx, montado por ClientRoute) como barra
+ * superior. Este componente se mantiene como no-op para no alterar el
+ * resto de la página; los destinos (incluidos #perfil y #ayuda) siguen
+ * disponibles desde la barra superior y el menú de cuenta.
+ */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+const ClientAreaSidebar = (_props: {
   isOpen: boolean;
   onToggle: () => void;
   location: string;
   onNavigate: (path: string) => void;
   onLogout: () => void;
-}) => {
-  const navigationItems = [
-    { label: "Inicio", path: "/area-cliente", icon: Home },
-    { label: "Mi perfil", path: "#perfil", icon: UserRound },
-    {
-      label: "Mis proyectos",
-      path: "/area-cliente/proyectos",
-      icon: BriefcaseBusiness,
-    },
-    {
-      label: "Mantenimiento",
-      path: "/area-cliente/mantenimiento",
-      icon: Wrench,
-    },
-    {
-      label: "Presupuestos",
-      path: "/area-cliente/presupuestos",
-      icon: FileText,
-    },
-    {
-      label: "Facturación",
-      path: "/area-cliente/facturacion",
-      icon: Receipt,
-    },
-    {
-      label: "Documentos",
-      path: "/area-cliente/documentos",
-      icon: FileText,
-    },
-    {
-      label: "Soporte técnico",
-      path: "/area-cliente/soporte",
-      icon: Wrench,
-    },
-    { label: "Ayuda", path: "#ayuda", icon: CircleHelp },
-  ];
-
-  const isActive = (path: string) => {
-    if (path.startsWith("#")) return false;
-    if (path === "/area-cliente") return location === "/area-cliente";
-    return location.startsWith(path);
-  };
-
-  return (
-    <>
-      {isOpen && (
-        <button
-          type="button"
-          aria-label="Cerrar menú"
-          onClick={onToggle}
-          className="fixed inset-0 z-40 bg-[#102A66]/5 lg:hidden"
-        />
-      )}
-
-      <aside
-        className={[
-          "fixed left-0 top-0 z-50 flex h-screen flex-col border-r border-[#E3E8EE] bg-white transition-[width] duration-200 ease-out",
-          isOpen ? "w-[236px]" : "w-[62px]",
-        ].join(" ")}
-      >
-        <div className="flex h-[72px] shrink-0 items-center border-b border-[#E8ECF2] px-3">
-          {isOpen ? (
-            <>
-              <div className="flex min-w-0 flex-1 items-center px-2">
-                <span className="modira-font text-lg tracking-wide text-[#26344A]">
-                  MODIRA
-                </span>
-              </div>
-
-              <button
-                type="button"
-                onClick={onToggle}
-                aria-label="Cerrar menú"
-                title="Cerrar menú"
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[#718096] transition-colors hover:bg-[#F2F5F9] hover:text-[#173B8F]"
-              >
-                <X className="h-4 w-4" strokeWidth={1.8} />
-              </button>
-            </>
-          ) : (
-            <button
-              type="button"
-              onClick={onToggle}
-              aria-label="Abrir menú"
-              title="Abrir menú"
-              className="flex h-8 w-full items-center justify-center rounded-md text-[#718096] transition-colors hover:bg-[#F2F5F9] hover:text-[#173B8F]"
-            >
-              <Menu className="h-5 w-5" strokeWidth={1.8} />
-            </button>
-          )}
-        </div>
-
-        <nav className="flex-1 overflow-y-auto px-2 py-4">
-          <div className="space-y-1">
-            {navigationItems.map((item) => {
-              const Icon = item.icon;
-              const active = isActive(item.path);
-
-              return (
-                <button
-                  key={item.label}
-                  type="button"
-                  onClick={() => onNavigate(item.path)}
-                  title={!isOpen ? item.label : undefined}
-                  className={[
-                    "group flex w-full items-center rounded-md text-left transition-colors duration-150",
-                    isOpen
-                      ? "gap-3 px-3 py-2.5"
-                      : "justify-center px-2 py-2.5",
-                    active
-                      ? "bg-[#173B8F] text-white"
-                      : "text-[#647187] hover:bg-[#F3F5F8] hover:text-[#173B8F]",
-                  ].join(" ")}
-                >
-                  <Icon
-                    className="h-[17px] w-[17px] shrink-0"
-                    strokeWidth={1.75}
-                  />
-
-                  {isOpen && (
-                    <span className="truncate text-[12px] font-medium">
-                      {item.label}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </nav>
-
-        <div className="shrink-0 border-t border-[#E8ECF2] p-2">
-          <button
-            type="button"
-            onClick={onLogout}
-            title={!isOpen ? "Cerrar sesión" : undefined}
-            className={[
-              "flex w-full items-center rounded-md text-[#718096] transition-colors duration-150 hover:bg-[#F3F5F8] hover:text-[#173B8F]",
-              isOpen
-                ? "gap-3 px-3 py-2.5"
-                : "justify-center px-2 py-2.5",
-            ].join(" ")}
-          >
-            <LogOut
-              className="h-[17px] w-[17px] shrink-0"
-              strokeWidth={1.75}
-            />
-            {isOpen && (
-              <span className="text-[12px] font-medium">Cerrar sesión</span>
-            )}
-          </button>
-        </div>
-      </aside>
-    </>
-  );
-};
+}) => null;
 
 export default function Billing() {
   const { user, signOut, loading: authLoading } = useAuth();
@@ -755,9 +604,6 @@ setProjectOwners((ownerData || []) as ProjectOwnerProfile[]);
     [projectOwners],
   );
 
-  const isProjectOwner = (projectId: string | null) =>
-    Boolean(projectId && user?.id && projectById.get(projectId)?.user_id === user.id);
-
   const projectOwnerLabel = (projectId: string | null) => {
     const ownerId = projectId ? projectById.get(projectId)?.user_id : null;
 
@@ -935,12 +781,17 @@ const getQuotationUrl = (quotationId: string): string => {
   };
 
   const handleViewPdf = async (document: BillingDocument) => {
+  // Se abre la pestaña antes del await para evitar el bloqueo de popups;
+  // "noopener" en window.open devolvería null, así que se corta el
+  // vínculo con window.opener manualmente.
   const pdfWindow = window.open("", "_blank");
 
   if (!pdfWindow) {
     toast.error("El navegador ha bloqueado la apertura del PDF.");
     return false;
   }
+
+  pdfWindow.opener = null;
 
   const url = await getSignedPdfUrl(document);
 
@@ -973,6 +824,11 @@ const handleStripeInvoice = async (
   if (action === "view" && !pdfWindow) {
     toast.error("El navegador ha bloqueado la apertura del PDF.");
     return;
+  }
+
+  if (pdfWindow) {
+    // Equivalente a noopener para una pestaña abierta por adelantado.
+    pdfWindow.opener = null;
   }
 
   try {
@@ -1021,7 +877,7 @@ const handleStripeInvoice = async (
 
   if (authLoading || loading) {
     return (
-      <div className="min-h-screen bg-[#FBFCFE]">
+      <div className="min-h-screen bg-canvas">
         <ClientAreaSidebar
           isOpen={sidebarOpen}
           onToggle={() => setSidebarOpen((value) => !value)}
@@ -1030,25 +886,25 @@ const handleStripeInvoice = async (
           onLogout={handleLogout}
         />
 
-        <main className={sidebarOpen ? "ml-[62px] min-h-screen lg:ml-[236px]" : "ml-[62px] min-h-screen"}>
-          <ClientFloatingActions />
+        <div className={"min-h-screen"}>
+          {/* Calendario y notificaciones: ahora en la barra superior (ClientShell) */}
 
           <div className="mx-auto flex min-h-screen max-w-[1380px] items-center justify-center px-5 sm:px-8 lg:px-12">
             <div className="text-center">
-              <Loader2 className="mx-auto mb-3 h-7 w-7 animate-spin text-[#173B8F]" />
-              <p className="text-[12px] text-[#718096]">
+              <Loader2 className="mx-auto mb-3 h-7 w-7 animate-spin text-brand-ink" />
+              <p className="text-[12px] text-ink-muted">
                 Cargando facturación...
               </p>
             </div>
           </div>
-        </main>
+        </div>
       </div>
     );
   }
 
   if (isDetailMode) {
     return (
-      <div className="min-h-screen bg-[#FBFCFE] text-[#26344A]">
+      <div className="min-h-screen bg-canvas text-ink">
         <ClientAreaSidebar
           isOpen={sidebarOpen}
           onToggle={() => setSidebarOpen((value) => !value)}
@@ -1057,15 +913,15 @@ const handleStripeInvoice = async (
           onLogout={handleLogout}
         />
 
-        <main className={sidebarOpen ? "ml-[62px] min-h-screen lg:ml-[236px]" : "ml-[62px] min-h-screen"}>
-          <ClientFloatingActions />
+        <div className={"min-h-screen"}>
+          {/* Calendario y notificaciones: ahora en la barra superior (ClientShell) */}
 
-          <div className="mx-auto max-w-[1380px] px-5 pb-20 pt-10 sm:px-8 lg:px-12">
-            <section className="mb-8 border-b border-[#E6EAF0] pb-8">
+          <div className="m-page mx-auto w-full max-w-[1320px] px-4 pb-10 pt-6 sm:px-6 sm:pt-8 lg:px-10 lg:pb-16 lg:pt-10">
+            <section className="mb-6 sm:mb-8">
               <button
                 type="button"
                 onClick={closeDocument}
-                className="mb-5 inline-flex items-center gap-1.5 text-[11px] font-medium text-[#718096] transition-colors hover:text-[#173B8F]"
+                className="mb-5 inline-flex items-center gap-1.5 text-xs font-medium text-ink-muted transition-colors hover:text-brand-ink"
               >
                 <ArrowRight className="h-3.5 w-3.5 rotate-180" />
                 Volver a facturación
@@ -1074,23 +930,23 @@ const handleStripeInvoice = async (
               {selectedDocument ? (
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
                   <div>
-                    <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#7C8797]">
+                    <p className="mb-1 m-mono text-ink-muted">
                       Área de Cliente
                     </p>
-                    <h1 className="text-2xl font-semibold tracking-tight text-[#182A45] sm:text-3xl">
+                    <h1 className="m-page-title">
                       {getDocumentNumber(selectedDocument)}
                     </h1>
                    
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded-full border border-[#E0E5EA] bg-white px-3 py-1.5 text-[10px] font-semibold text-[#667386]">
+                    <span className="rounded-full border border-line-subtle bg-surface px-3 py-1.5 text-xs font-semibold text-ink-2">
                       {getDocumentTypeLabel(selectedDocument)}
                     </span>
 
                     <span
                       className={[
-                        "inline-flex rounded-full border px-3 py-1.5 text-[10px] font-semibold",
+                        "inline-flex rounded-full border px-3 py-1.5 text-xs font-semibold",
                         statusClasses(selectedDocument.data.estado),
                       ].join(" ")}
                     >
@@ -1106,7 +962,7 @@ const handleStripeInvoice = async (
                 </div>
               ) : (
                 <div className="py-6">
-                  <Loader2 className="h-6 w-6 animate-spin text-[#173B8F]" />
+                  <Loader2 className="h-6 w-6 animate-spin text-brand-ink" />
                 </div>
               )}
             </section>
@@ -1133,8 +989,10 @@ const handleStripeInvoice = async (
       : "Sin responsable asignado"
   }
   isProjectOwner={
+    // Misma regla que create-checkout-session: solo puede pagar el
+    // titular de la factura (invoices.user_id), tenga o no proyecto.
     selectedDocument.kind === "invoice"
-      ? isProjectOwner(selectedDocument.data.project_id)
+      ? Boolean(user?.id && selectedDocument.data.user_id === user.id)
       : false
   }
   payments={selectedPayments}
@@ -1152,18 +1010,18 @@ const handleStripeInvoice = async (
   }
 />
             ) : (
-              <div className="border-y border-[#E7EBF0] py-14 text-center">
-                <Loader2 className="mx-auto h-7 w-7 animate-spin text-[#173B8F]" />
+              <div className="rounded-2xl border border-dashed border-line px-6 py-14 text-center">
+                <Loader2 className="mx-auto h-7 w-7 animate-spin text-brand-ink" />
               </div>
             )}
           </div>
-        </main>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-[#FBFCFE] text-[#26344A]">
+    <div className="min-h-screen bg-canvas text-ink">
       <ClientAreaSidebar
         isOpen={sidebarOpen}
         onToggle={() => setSidebarOpen((value) => !value)}
@@ -1172,20 +1030,20 @@ const handleStripeInvoice = async (
         onLogout={handleLogout}
       />
 
-      <main className={sidebarOpen ? "ml-[62px] min-h-screen lg:ml-[236px]" : "ml-[62px] min-h-screen"}>
-        <ClientFloatingActions />
+      <div className={"min-h-screen"}>
+        {/* Calendario y notificaciones: ahora en la barra superior (ClientShell) */}
 
-        <div className="mx-auto max-w-[1380px] px-5 pb-20 pt-10 sm:px-8 lg:px-12">
-          <section className="mb-8 border-b border-[#E6EAF0] pb-8">
+        <div className="m-page mx-auto w-full max-w-[1320px] px-4 pb-10 pt-6 sm:px-6 sm:pt-8 lg:px-10 lg:pb-16 lg:pt-10">
+          <section className="mb-6 sm:mb-8">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
               <div>
-                <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#7C8797]">
+                <p className="mb-1 m-mono text-ink-muted">
                   Área de Cliente
                 </p>
-                <h1 className="text-2xl font-semibold tracking-tight text-[#182A45] sm:text-3xl">
+                <h1 className="m-page-title">
                   Facturación
                 </h1>
-                <p className="mt-1.5 max-w-2xl text-sm text-[#718096]">
+                <p className="mt-1.5 max-w-2xl text-sm text-ink-muted">
                   Consulta tus facturas, importes, vencimientos, pagos y
                   documentación asociada.
                 </p>
@@ -1195,7 +1053,7 @@ const handleStripeInvoice = async (
                 type="button"
                 onClick={() => void handleRefresh()}
                 disabled={refreshing}
-                className="inline-flex items-center gap-2 rounded-full border border-[#DCE2E9] bg-white px-4 py-2 text-[11px] font-semibold text-[#667386] transition-colors hover:border-[#C6CFDA] hover:text-[#173B8F] disabled:opacity-50"
+                className="inline-flex items-center gap-2 rounded-full border border-line-subtle bg-surface px-4 py-2 text-xs font-semibold text-ink-2 transition-colors hover:border-line hover:text-brand-ink disabled:opacity-50"
               >
                 {refreshing ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1207,8 +1065,9 @@ const handleStripeInvoice = async (
             </div>
           </section>
 
-          <section className="mb-10 grid grid-cols-2 divide-x divide-y divide-[#E5E9EF] border-y border-[#E5E9EF] bg-white/40 lg:grid-cols-4 lg:divide-y-0">
-            {[
+          <StatGrid
+            className="mb-10"
+            items={[
               {
                 label: "Total de facturas",
                 value: billingStats.total,
@@ -1217,106 +1076,46 @@ const handleStripeInvoice = async (
                     ? "Factura registrada"
                     : "Facturas registradas",
                 icon: Receipt,
-                active: billingStats.total > 0,
               },
               {
                 label: "Facturas pendientes",
+                tone: billingStats.pending > 0 ? ("warning" as const) : ("default" as const),
                 value: billingStats.pending,
                 detail: "Pendientes de pago",
                 icon: Clock3,
-                active: billingStats.pending > 0,
               },
               {
                 label: "Facturas pagadas",
+                lead: true,
                 value: billingStats.paid,
                 detail: "Pagos confirmados",
                 icon: Check,
-                active: billingStats.paid > 0,
               },
               {
                 label: "Facturas vencidas",
+                tone: billingStats.overdue > 0 ? ("danger" as const) : ("default" as const),
                 value: billingStats.overdue,
                 detail: "Pendientes fuera de plazo",
                 icon: AlertCircle,
-                active: billingStats.overdue > 0,
               },
-            ].map((item) => {
-              const Icon = item.icon;
-
-              return (
-                <div
-                  key={item.label}
-                  className={[
-                    "min-h-[116px] px-5 py-5 sm:px-7",
-                    item.active
-                      ? "bg-[#173B8F] text-white"
-                      : "bg-white/50 text-[#1E2D43]",
-                  ].join(" ")}
-                >
-                  <div className="flex h-full items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p
-                        className={[
-                          "text-[10px] font-semibold uppercase tracking-[0.13em]",
-                          item.active
-                            ? "text-white/75"
-                            : "text-[#8A95A4]",
-                        ].join(" ")}
-                      >
-                        {item.label}
-                      </p>
-
-                      <p
-                        className={[
-                          "mt-2 text-2xl font-semibold tracking-tight",
-                          item.active ? "text-white" : "text-[#1E2D43]",
-                        ].join(" ")}
-                      >
-                        {item.value}
-                      </p>
-
-                      <p
-                        className={[
-                          "mt-0.5 truncate text-xs",
-                          item.active
-                            ? "text-white/80"
-                            : "text-[#8A95A4]",
-                        ].join(" ")}
-                      >
-                        {item.detail}
-                      </p>
-                    </div>
-
-                    <Icon
-                      className={[
-                        "mt-0.5 h-4 w-4 shrink-0",
-                        item.active
-                          ? "text-white/80"
-                          : "text-[#A1AAB7]",
-                      ].join(" ")}
-                      strokeWidth={1.7}
-                    />
-                  </div>
-                </div>
-              );
-            })}
-          </section>
+            ]}
+          />
 
           <section>
             <SectionTitle
               eyebrow="Cartera de facturación"
               title="Todas tus facturas"
               action={
-                <span className="text-[11px] text-[#8A95A5]">
+                <span className="text-xs text-ink-muted">
                   {filteredDocuments.length} de {totalBillingDocuments}
                 </span>
               }
             />
 
-            <div className="mb-8 border border-[#E3E8EE] bg-white p-4 sm:p-5">
-              <div className="flex h-11 items-center gap-3 rounded-lg border border-[#E3E8EE] bg-[#F8FAFC] px-3.5 transition-all focus-within:border-[#173B8F] focus-within:ring-1 focus-within:ring-[#173B8F]">
+            <div className="mb-8 border border-line-subtle bg-surface p-4 sm:p-5">
+              <div className="flex h-11 items-center gap-3 rounded-lg border border-line-subtle bg-surface-2 px-3.5 transition-all focus-within:border-brand focus-within:ring-1 focus-within:ring-brand">
                 <Search
-                  className="h-4 w-4 shrink-0 text-[#8F9AAA]"
+                  className="h-4 w-4 shrink-0 text-ink-muted"
                   strokeWidth={1.7}
                 />
 
@@ -1324,12 +1123,12 @@ const handleStripeInvoice = async (
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
                   placeholder="Buscar factura por número, descripción o periodo..."
-                  className="h-full min-w-0 !border-0 !bg-transparent !p-0 text-[13px] text-[#344054] !shadow-none !outline-none placeholder:text-[#9AA4B2] focus:!border-0 focus:!outline-none focus:!ring-0 focus-visible:!border-0 focus-visible:!outline-none focus-visible:!ring-0 focus-visible:ring-offset-0"
+                  className="h-full min-w-0 !border-0 !bg-transparent !p-0 text-[13px] text-ink !shadow-none !outline-none placeholder:text-ink-muted focus:!border-0 focus:!outline-none focus:!ring-0 focus-visible:!border-0 focus-visible:!outline-none focus-visible:!ring-0 focus-visible:ring-offset-0"
                 />
               </div>
 
               <div className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-2.5">
-                <span className="mr-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#8A95A5]">
+                <span className="mr-1 m-mono text-ink-muted">
                   Estado
                 </span>
 
@@ -1345,9 +1144,7 @@ const handleStripeInvoice = async (
                       onClick={() => setStatusFilter(status)}
                       className={[
                         "rounded-full border px-[18px] py-2 text-[12px] font-medium transition-all",
-                        active
-                          ? "border-[#173B8F] bg-[#173B8F] text-white"
-                          : "border-[#DCE2E9] bg-white text-[#667386] hover:border-[#C6CFDA] hover:bg-[#F7F9FB] hover:text-[#173B8F]",
+                        "border-line-subtle bg-surface text-ink-2 hover:border-line hover:bg-surface-2 hover:text-brand-ink",
                       ].join(" ")}
                     >
                       {label}
@@ -1360,19 +1157,19 @@ const handleStripeInvoice = async (
             {error ? (
               <ErrorBlock message={error} />
             ) : filteredDocuments.length === 0 ? (
-              <div className="border-y border-[#E7EBF0] py-12 text-center">
+              <div className="rounded-2xl border border-dashed border-line px-6 py-12 text-center">
                 <Receipt
-                  className="mx-auto mb-4 h-7 w-7 text-[#AAB3BF]"
+                  className="mx-auto mb-4 h-7 w-7 text-ink-muted"
                   strokeWidth={1.6}
                 />
 
-                <p className="text-[14px] font-semibold text-[#344054]">
+                <p className="text-[14px] font-semibold text-ink">
                   {totalBillingDocuments
                     ? "No hay facturas que coincidan"
                     : "Todavía no tienes facturas"}
                 </p>
 
-                <p className="mx-auto mt-2 max-w-md text-[12px] leading-5 text-[#8792A2]">
+                <p className="mx-auto mt-2 max-w-md text-[12px] leading-5 text-ink-muted">
                   {totalBillingDocuments
                     ? "Prueba con otro número, descripción, periodo o estado."
                     : "Cuando tengas una factura asociada a tu cuenta aparecerá en este apartado."}
@@ -1400,7 +1197,7 @@ const stripePaymentConfirmed = normalize(document.data.estado) === "pagada" && (
                   return (
                     <article
                       key={getDocumentKey(document)}
-                      className="group relative overflow-hidden rounded-[20px] border border-[#E1E7EE] bg-white transition-all duration-200 hover:-translate-y-[1px] hover:border-[#CDD6E0] hover:shadow-[0_14px_34px_rgba(24,42,69,0.07)]"
+                      className="group relative overflow-hidden rounded-2xl border border-line-subtle bg-surface transition-all duration-200 hover:-translate-y-[1px] hover:border-line hover:shadow-sm"
                     >
                       <div className="relative px-5 py-5 sm:px-7 sm:py-6">
                         <div className="flex items-start gap-6">
@@ -1414,17 +1211,17 @@ const stripePaymentConfirmed = normalize(document.data.estado) === "pagada" && (
                                 aria-hidden="true"
                               />
 
-                              <h3 className="min-w-0 text-[17px] font-semibold leading-tight tracking-[-0.015em] text-[#1F3048] sm:text-[18px]">
+                              <h3 className="min-w-0 text-[17px] font-semibold leading-tight tracking-[-0.015em] text-ink sm:text-[18px]">
                                 {number}
                               </h3>
 
-                              <span className="rounded-full border border-[#E0E5EA] bg-white px-2.5 py-1 text-[10px] font-semibold leading-none text-[#667386]">
+                              <span className="rounded-full border border-line-subtle bg-surface px-2.5 py-1 text-xs font-semibold leading-none text-ink-2">
                                 {getDocumentTypeLabel(document)}
                               </span>
 
                               <span
                                 className={[
-                                  "rounded-full border px-2.5 py-1 text-[10px] font-semibold leading-none",
+                                  "rounded-full border px-2.5 py-1 text-xs font-semibold leading-none",
                                   statusClasses(document.data.estado),
                                 ].join(" ")}
                               >
@@ -1441,7 +1238,7 @@ const stripePaymentConfirmed = normalize(document.data.estado) === "pagada" && (
                                 parsed.services.length === 0
                               ) {
                                 return (
-                                  <p className="mt-3 max-w-3xl text-[12px] leading-5 text-[#718096]">
+                                  <p className="mt-3 max-w-3xl text-[12px] leading-5 text-ink-muted">
                                     {description}
                                   </p>
                                 );
@@ -1450,22 +1247,22 @@ const stripePaymentConfirmed = normalize(document.data.estado) === "pagada" && (
                               return (
                                 <div className="mt-4 max-w-3xl space-y-2.5">
                                   {parsed.title && (
-                                    <div className="flex flex-wrap gap-x-2 gap-y-1 text-[11px]">
-                                      <span className="font-semibold text-[#8A95A5]">
+                                    <div className="flex flex-wrap gap-x-2 gap-y-1 text-xs">
+                                      <span className="font-semibold text-ink-muted">
                                         Título
                                       </span>
-                                      <span className="text-[#536176]">
+                                      <span className="text-ink-2">
                                         {parsed.title}
                                       </span>
                                     </div>
                                   )}
 
                                   {parsed.detail && (
-                                    <div className="text-[11px] leading-5">
-                                      <span className="font-semibold text-[#8A95A5]">
+                                    <div className="text-xs leading-5">
+                                      <span className="font-semibold text-ink-muted">
                                         Descripción
                                       </span>
-                                      <p className="mt-0.5 text-[#718096]">
+                                      <p className="mt-0.5 text-ink-muted">
                                         {parsed.detail}
                                       </p>
                                     </div>
@@ -1473,7 +1270,7 @@ const stripePaymentConfirmed = normalize(document.data.estado) === "pagada" && (
 
                                   {parsed.services.length > 0 && (
                                     <div className="pt-1">
-                                      <p className="mb-1.5 text-[9px] font-semibold uppercase tracking-[0.13em] text-[#98A2B3]">
+                                      <p className="mb-1.5 m-mono text-ink-muted">
                                         Servicios incluidos
                                       </p>
                                       <div className="space-y-1.5">
@@ -1485,17 +1282,17 @@ const stripePaymentConfirmed = normalize(document.data.estado) === "pagada" && (
   return (
     <div
       key={`${service.description}-${index}`}
-      className="grid grid-cols-[minmax(0,1fr)_70px_90px] items-center gap-3 rounded-lg border border-[#EEF1F4] bg-[#FAFBFC] px-3 py-2"
+      className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 rounded-lg border border-divider bg-surface-2 px-3 py-2"
     >
-      <span className="min-w-0 text-[11px] text-[#536176]">
+      <span className="min-w-0 text-xs text-ink-2">
         {service.description}
       </span>
 
-      <span className="text-right text-[10px] text-[#7A8595]">
+      <span className="text-right text-xs text-ink-muted">
         {service.quantity ? `x${service.quantity}` : "—"}
       </span>
 
-      <span className="text-right text-[10px] font-semibold text-[#445166]">
+      <span className="text-right text-xs font-semibold text-ink-2">
         {priceValue}
       </span>
     </div>
@@ -1505,8 +1302,8 @@ const stripePaymentConfirmed = normalize(document.data.estado) === "pagada" && (
                                       {parsed.services.some((service) =>
   /Notas:\s*/i.test(String(service.price || ""))
 ) && (
-  <div className="mt-3 border-t border-[#EEF1F4] pt-3">
-    <p className="text-[9px] font-semibold uppercase tracking-[0.13em] text-[#98A2B3]">
+  <div className="mt-3 border-t border-divider pt-3">
+    <p className="m-mono text-ink-muted">
       Notas
     </p>
 
@@ -1521,7 +1318,7 @@ const stripePaymentConfirmed = normalize(document.data.estado) === "pagada" && (
         return (
           <p
             key={`nota-${service.description}-${index}`}
-            className="text-[11px] leading-5 text-[#718096]"
+            className="text-xs leading-5 text-ink-muted"
           >
             {notesValue}
           </p>
@@ -1537,13 +1334,13 @@ const stripePaymentConfirmed = normalize(document.data.estado) === "pagada" && (
                             })()}
 
                             {projectName && (
-                              <p className="mt-2 text-[10px] font-medium uppercase tracking-[0.1em] text-[#98A2B3]">
+                              <p className="mt-2 m-mono text-ink-muted">
                                 Proyecto · {projectName}
                               </p>
                             )}
 
                             {document.kind === "invoice" && document.data.project_id && (
-                              <p className="mt-1 text-[10px] font-medium uppercase tracking-[0.1em] text-[#98A2B3]">
+                              <p className="mt-1 m-mono text-ink-muted">
                                 Responsable · {projectOwnerLabel(document.data.project_id)}
                               </p>
                             )}
@@ -1560,11 +1357,11 @@ const stripePaymentConfirmed = normalize(document.data.estado) === "pagada" && (
         target="_blank"
         rel="noopener noreferrer"
         onClick={(event) => event.stopPropagation()}
-        className="inline-flex max-w-full items-center gap-2 rounded-lg border border-[#DCE4F0] bg-[#F5F8FD] px-3 py-2 text-[11px] font-medium text-[#173B8F] transition-colors hover:border-[#173B8F] hover:bg-[#EDF3FC]"
+        className="inline-flex max-w-full items-center gap-2 rounded-lg border border-line-subtle bg-surface-2 px-3 py-2 text-xs font-medium text-brand-ink transition-colors hover:border-brand hover:bg-surface-3"
       >
         <FileText className="h-3.5 w-3.5 shrink-0" />
 
-        <span className="text-[#718096]">
+        <span className="text-ink-muted">
           Presupuesto asociado
         </span>
 
@@ -1579,28 +1376,28 @@ const stripePaymentConfirmed = normalize(document.data.estado) === "pagada" && (
 })()}
                             <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-3">
                               <div>
-                                <p className="text-[9px] font-semibold uppercase tracking-[0.14em] text-[#98A2B3]">
+                                <p className="m-mono text-ink-muted">
                                   Emisión
                                 </p>
-                                <p className="mt-1 text-[11px] font-medium text-[#445166]">
+                                <p className="mt-1 text-xs font-medium text-ink-2">
                                   {formatCompactDate(
                                     document.data.fecha_emision,
                                   )}
                                 </p>
                               </div>
 
-                              <div className="h-7 w-px bg-[#E8ECF1]" />
+                              <div className="h-7 w-px bg-line-subtle" />
 
                               <div>
-                                <p className="text-[9px] font-semibold uppercase tracking-[0.14em] text-[#98A2B3]">
+                                <p className="m-mono text-ink-muted">
                                   Vencimiento
                                 </p>
                                 <p
                                   className={[
-                                    "mt-1 text-[11px] font-medium",
+                                    "mt-1 text-xs font-medium",
                                     overdue
-                                      ? "text-[#A56A00]"
-                                      : "text-[#445166]",
+                                      ? "text-warning"
+                                      : "text-ink-2",
                                   ].join(" ")}
                                 >
                                   {formatCompactDate(
@@ -1609,31 +1406,31 @@ const stripePaymentConfirmed = normalize(document.data.estado) === "pagada" && (
                                 </p>
                               </div>
 
-                              <div className="h-7 w-px bg-[#E8ECF1]" />
+                              <div className="h-7 w-px bg-line-subtle" />
 
                               <div>
-                                <p className="text-[9px] font-semibold uppercase tracking-[0.14em] text-[#98A2B3]">
+                                <p className="m-mono text-ink-muted">
                                   Total a pagar
                                 </p>
-                                <p className="mt-1 text-[11px] font-semibold text-[#26344A]">
+                                <p className="mt-1 text-xs font-semibold text-ink">
                                   {formatCurrency(amount)}
                                 </p>
                               </div>
                             </div>
 
                             {overdue && (
-                              <div className="mt-4 inline-flex items-center gap-1.5 text-[9px] font-medium text-[#A56A00]">
+                              <div className="mt-4 inline-flex items-center gap-1.5 text-xs font-medium text-warning">
                                 <AlertCircle className="h-3 w-3" />
                                 Fecha de vencimiento superada
                               </div>
                             )}
 
-                            <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-[#EEF1F4] pt-4 text-[11px]">
+                            <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-divider pt-4 text-xs">
                               {document.data.fecha_pago && (
                                 <>
-                                  <span className="inline-flex items-center gap-1.5 text-[#7A8595]">
+                                  <span className="inline-flex items-center gap-1.5 text-ink-muted">
                                     <Check
-                                      className="h-3.5 w-3.5 text-[#247A49]"
+                                      className="h-3.5 w-3.5 text-success"
                                       strokeWidth={1.7}
                                     />
                                     Pagada el{" "}
@@ -1642,14 +1439,14 @@ const stripePaymentConfirmed = normalize(document.data.estado) === "pagada" && (
                                     )}
                                   </span>
 
-                                  <span className="hidden h-4 w-px bg-[#E5E9EE] sm:block" />
+                                  <span className="hidden h-4 w-px bg-line-subtle sm:block" />
                                 </>
                               )}
 
                               {pdfAvailable && (
-                                <span className="inline-flex items-center gap-1.5 text-[#7A8595]">
+                                <span className="inline-flex items-center gap-1.5 text-ink-muted">
                                   <Download
-                                    className="h-3.5 w-3.5 text-[#9AA4B2]"
+                                    className="h-3.5 w-3.5 text-ink-muted"
                                     strokeWidth={1.7}
                                   />
                                   PDF disponible
@@ -1666,7 +1463,7 @@ const stripePaymentConfirmed = normalize(document.data.estado) === "pagada" && (
                                       }
                                       aria-label={`Ver PDF de ${number}`}
                                       title="Ver PDF"
-                                      className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#DCE2E9] bg-white text-[#667386] transition-colors hover:border-[#173B8F] hover:bg-[#F3F6FC] hover:text-[#173B8F]"
+                                      className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-line-subtle bg-surface text-ink-2 transition-colors hover:border-brand hover:bg-surface-2 hover:text-brand-ink"
                                     >
                                       <FileText
                                         className="h-4 w-4"
@@ -1681,7 +1478,7 @@ const stripePaymentConfirmed = normalize(document.data.estado) === "pagada" && (
                                       }
                                       aria-label={`Descargar PDF de ${number}`}
                                       title="Descargar PDF"
-                                      className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#DCE2E9] bg-white text-[#667386] transition-colors hover:border-[#173B8F] hover:bg-[#F3F6FC] hover:text-[#173B8F]"
+                                      className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-line-subtle bg-surface text-ink-2 transition-colors hover:border-brand hover:bg-surface-2 hover:text-brand-ink"
                                     >
                                       <Download
                                         className="h-4 w-4"
@@ -1699,7 +1496,7 @@ const stripePaymentConfirmed = normalize(document.data.estado) === "pagada" && (
       }
       aria-label={`Ver factura de Stripe de ${number}`}
       title="Ver factura de Stripe"
-      className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#DCE2E9] bg-white text-[#667386] transition-colors hover:border-[#173B8F] hover:bg-[#F3F6FC] hover:text-[#173B8F]"
+      className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-line-subtle bg-surface text-ink-2 transition-colors hover:border-brand hover:bg-surface-2 hover:text-brand-ink"
     >
       <FileText
         className="h-4 w-4"
@@ -1714,7 +1511,7 @@ const stripePaymentConfirmed = normalize(document.data.estado) === "pagada" && (
   }
   aria-label={`Descargar factura de Stripe de ${number}`}
   title="Descargar factura de Stripe"
-  className="inline-flex items-center gap-1.5 rounded-full border border-[#DCE2E9] bg-white px-3 py-2 text-[10px] font-semibold text-[#445166] transition-colors hover:border-[#173B8F] hover:bg-[#F3F6FC] hover:text-[#173B8F]"
+  className="inline-flex items-center gap-1.5 rounded-full border border-line-subtle bg-surface px-3 py-2 text-xs font-semibold text-ink-2 transition-colors hover:border-brand hover:bg-surface-2 hover:text-brand-ink"
 >
   <Download
     className="h-3.5 w-3.5"
@@ -1727,7 +1524,7 @@ const stripePaymentConfirmed = normalize(document.data.estado) === "pagada" && (
                                 <button
                                   type="button"
                                   onClick={() => openDocument(document)}
-                                  className="inline-flex items-center gap-1.5 font-semibold text-[#173B8F] transition-all hover:gap-2 hover:text-[#102A66]"
+                                  className="inline-flex items-center gap-1.5 font-semibold text-brand-ink transition-all hover:gap-2 hover:text-brand-ink"
                                 >
                                   Consultar factura
                                   <ArrowRight className="h-3.5 w-3.5" />
@@ -1744,7 +1541,7 @@ const stripePaymentConfirmed = normalize(document.data.estado) === "pagada" && (
             )}
           </section>
         </div>
-      </main>
+      </div>
     </div>
   );
 }
@@ -1809,13 +1606,13 @@ onStripeInvoice: (
   return (
     <div className="space-y-8">
   <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
-<section className="overflow-visible border border-[#E3E8EE] bg-white">
+<section className="overflow-visible border border-line-subtle bg-surface">
       {/* ============================================================
     CABECERA
 ============================================================ */}
 <div className="flex items-start justify-between gap-5 px-6 py-6 sm:px-8">
   <div className="min-w-0">
-    <p className="text-[10px] font-semibold uppercase tracking-[0.15em] text-[#7C8797]">
+    <p className="m-mono text-ink-muted">
       Detalle de factura
     </p>
 
@@ -1824,17 +1621,17 @@ onStripeInvoice: (
 
       return (
         <>
-          <h2 className="mt-1.5 truncate text-xl font-semibold tracking-tight text-[#182A45]">
+          <h2 className="mt-1.5 break-words text-xl font-semibold tracking-[-0.015em] tabular-nums text-ink">
             {parsed.title || "Factura"}
           </h2>
 
           {projectName && (
-            <p className="mt-1.5 text-[11px] font-medium text-[#8A95A5]">
+            <p className="mt-1.5 text-xs font-medium text-ink-muted">
               Proyecto · {projectName}
             </p>
           )}
 
-          <p className="mt-1 text-[10px] font-medium uppercase tracking-[0.1em] text-[#98A2B3]">
+          <p className="mt-1 m-mono text-ink-muted">
             Responsable · {projectOwnerLabel}
           </p>
         </>
@@ -1852,7 +1649,7 @@ onStripeInvoice: (
         }}
         aria-label="Ver PDF"
         title="Ver PDF"
-        className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#DCE2E9] bg-white text-[#667386] transition-all hover:border-[#173B8F] hover:bg-[#F3F6FC] hover:text-[#173B8F]"
+        className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-line-subtle bg-surface text-ink-2 transition-all hover:border-brand hover:bg-surface-2 hover:text-brand-ink"
       >
         <FileText className="h-4 w-4" strokeWidth={1.7} />
       </button>
@@ -1862,7 +1659,7 @@ onStripeInvoice: (
         onClick={onDownloadPdf}
         aria-label="Descargar PDF"
         title="Descargar PDF"
-        className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#DCE2E9] bg-white text-[#667386] transition-all hover:border-[#173B8F] hover:bg-[#F3F6FC] hover:text-[#173B8F]"
+        className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-line-subtle bg-surface text-ink-2 transition-all hover:border-brand hover:bg-surface-2 hover:text-brand-ink"
       >
         <Download className="h-4 w-4" strokeWidth={1.7} />
       </button>
@@ -1884,12 +1681,12 @@ onStripeInvoice: (
       ) {
         return (
           <div>
-            <div className="border-t border-[#E7EBF0] pt-4">
-              <p className="text-[9px] font-semibold uppercase tracking-[0.14em] text-[#98A2B3]">
+            <div className="border-t border-line-subtle pt-4">
+              <p className="m-mono text-ink-muted">
                 Descripción
               </p>
 
-              <p className="mt-2 whitespace-pre-line text-[12px] leading-5 text-[#536176]">
+              <p className="mt-2 whitespace-pre-line text-[12px] leading-5 text-ink-2">
                 {data.descripcion}
               </p>
             </div>
@@ -1903,12 +1700,12 @@ onStripeInvoice: (
               DESCRIPCIÓN DETALLADA
           ================================================== */}
           {parsed.detail && (
-            <div className="border-t border-[#E7EBF0] pt-4">
-              <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-[#98A2B3]">
+            <div className="border-t border-line-subtle pt-4">
+              <p className="m-mono text-ink-muted">
                 Descripción detallada
               </p>
 
-              <p className="mt-2 whitespace-pre-line text-[12px] leading-5 text-[#536176]">
+              <p className="mt-2 whitespace-pre-line text-[12px] leading-5 text-ink-2">
                 {parsed.detail}
               </p>
             </div>
@@ -1918,31 +1715,31 @@ onStripeInvoice: (
               SERVICIOS INCLUIDOS
           ================================================== */}
           {parsed.services.length > 0 && (
-            <div className="mt-6 border-t border-[#EEF1F4] pt-5">
+            <div className="mt-6 border-t border-divider pt-5">
 
-              <p className="mb-3 text-[9px] font-semibold uppercase tracking-[0.12em] text-[#98A2B3]">
+              <p className="mb-3 m-mono text-ink-muted">
                 Servicios incluidos
               </p>
 
-              <div className="overflow-hidden border-y border-[#E7EBF0]">
+              <div className="overflow-hidden rounded-2xl border border-line-subtle bg-surface">
 
                 {/* CABECERA TABLA */}
-                <div className="grid grid-cols-[minmax(0,1fr)_90px_120px] items-center border-b border-[#E7EBF0] bg-[#F8FAFC] px-4 py-3">
-                  <span className="text-[9px] font-semibold uppercase tracking-[0.12em] text-[#8A95A5]">
+                <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b border-line-subtle bg-surface-2 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_90px_120px] sm:gap-0">
+                  <span className="m-mono text-ink-muted">
                     Servicio
                   </span>
 
-                  <span className="text-right text-[9px] font-semibold uppercase tracking-[0.12em] text-[#8A95A5]">
+                  <span className="hidden text-right m-mono text-ink-muted sm:block">
                     Cantidad
                   </span>
 
-                  <span className="text-right text-[9px] font-semibold uppercase tracking-[0.12em] text-[#8A95A5]">
+                  <span className="text-right m-mono text-ink-muted">
                     Precio
                   </span>
                 </div>
 
                 {/* SERVICIOS */}
-                <div className="divide-y divide-[#EEF1F4]">
+                <div className="divide-y divide-divider">
                   {parsed.services.map((service, index) => {
                     const rawPrice = String(service.price || "");
                     const priceParts = rawPrice.split(/Notas:\s*/i);
@@ -1957,30 +1754,33 @@ onStripeInvoice: (
                         className="px-4 py-4"
                       >
                         {/* FILA PRINCIPAL */}
-                        <div className="grid grid-cols-[minmax(0,1fr)_90px_120px] items-center">
+                        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 sm:grid-cols-[minmax(0,1fr)_90px_120px] sm:gap-0">
                           <div className="min-w-0 pr-5">
-                            <p className="text-[12px] font-medium text-[#445166]">
+                            <p className="text-[13px] font-medium text-ink-2 [overflow-wrap:anywhere]">
                               {service.description}
+                            </p>
+                            <p className="mt-0.5 text-xs text-ink-muted sm:hidden">
+                              Cantidad: {service.quantity || "—"}
                             </p>
                           </div>
 
-                          <span className="text-right text-[11px] text-[#718096]">
+                          <span className="hidden text-right text-xs text-ink-muted sm:block">
                             {service.quantity || "—"}
                           </span>
 
-                          <span className="text-right text-[12px] font-semibold text-[#26344A]">
+                          <span className="text-right text-[12px] font-semibold text-ink">
                             {priceValue}
                           </span>
                         </div>
 
                         {/* NOTAS */}
                         {notesValue && (
-                          <div className="mt-3 border-t border-[#EEF1F4] pt-2.5">
-                            <p className="text-[9px] font-semibold uppercase tracking-[0.1em] text-[#98A2B3]">
+                          <div className="mt-3 border-t border-divider pt-2.5">
+                            <p className="m-mono text-ink-muted">
                               Notas
                             </p>
 
-                            <p className="mt-1 text-[11px] leading-5 text-[#718096]">
+                            <p className="mt-1 text-xs leading-5 text-ink-muted">
                               {notesValue}
                             </p>
                           </div>
@@ -1999,19 +1799,19 @@ onStripeInvoice: (
 )}
 
       {data.rectifies_invoice_id && (
-        <div className="mx-6 mb-6 border border-[#DDD7E5] bg-[#F8F6FA] px-4 py-3 sm:mx-8">
-          <p className="text-[9px] font-semibold uppercase tracking-[0.14em] text-[#7C8797]">
+        <div className="mx-6 mb-6 border border-line bg-surface-2 px-4 py-3 sm:mx-8">
+          <p className="m-mono text-ink-muted">
             Factura rectificativa
           </p>
-          <p className="mt-1 text-[11px] leading-5 text-[#536176]">
+          <p className="mt-1 text-xs leading-5 text-ink-2">
             Rectifica la factura{" "}
-            <span className="font-semibold text-[#4B3E57]">
+            <span className="font-semibold text-ink">
               {originalInvoiceNumber || "Factura original"}
             </span>
           </p>
           {data.rectification_reason && (
-            <p className="mt-1 text-[11px] leading-5 text-[#718096]">
-              <span className="font-semibold text-[#536176]">Motivo: </span>
+            <p className="mt-1 text-xs leading-5 text-ink-muted">
+              <span className="font-semibold text-ink-2">Motivo: </span>
               {data.rectification_reason}
             </p>
           )}
@@ -2021,32 +1821,32 @@ onStripeInvoice: (
       {/* ============================================================
           RESUMEN ECONÓMICO
       ============================================================ */}
-      <div className="border-t border-[#E7EBF0]">
+      <div className="border-t border-line-subtle">
 
-        <div className="grid grid-cols-1 divide-y divide-[#EEF1F4] sm:grid-cols-2 sm:divide-x sm:divide-y-0 lg:grid-cols-3">
+        <div className="grid grid-cols-1 divide-y divide-divider sm:grid-cols-2 sm:divide-x sm:divide-y-0 lg:grid-cols-3">
 
           {/* BASE IMPONIBLE */}
           <div className="px-6 py-5 sm:px-7">
-            <p className="text-[9px] font-semibold uppercase tracking-[0.14em] text-[#98A2B3]">
+            <p className="m-mono text-ink-muted">
               Base imponible
             </p>
 
-            <p className="mt-2 text-[15px] font-semibold tracking-tight text-[#26344A]">
+            <p className="mt-2 text-[15px] font-semibold tracking-tight text-ink">
               {formatCurrency(subtotal)}
             </p>
           </div>
 
           {/* IVA */}
           <div className="px-6 py-5 sm:px-7">
-            <p className="text-[9px] font-semibold uppercase tracking-[0.14em] text-[#98A2B3]">
+            <p className="m-mono text-ink-muted">
               IVA {Number(data.iva_porcentaje ?? 0)}%
             </p>
 
-            <p className="mt-2 text-[15px] font-semibold tracking-tight text-[#26344A]">
+            <p className="mt-2 text-[15px] font-semibold tracking-tight text-ink">
               {formatCurrency(ivaImporte)}
             </p>
 
-            <p className="mt-1 text-[10px] leading-4 text-[#98A2B3]">
+            <p className="mt-1 text-xs leading-4 text-ink-muted">
               Impuesto indirecto aplicado sobre la base imponible.
             </p>
           </div>
@@ -2054,7 +1854,7 @@ onStripeInvoice: (
           {/* IRPF */}
 <div className="relative px-6 py-5 sm:px-7">
   <div className="flex items-start justify-between gap-3">
-    <p className="text-[9px] font-semibold uppercase tracking-[0.14em] text-[#98A2B3]">
+    <p className="m-mono text-ink-muted">
       IRPF
       {Boolean(document.data.irpf_aplicado) &&
         ` ${Number(data.irpf_porcentaje ?? 0)}%`}
@@ -2071,32 +1871,32 @@ onStripeInvoice: (
         onClick={() => setShowIrpfInfo((current) => !current)}
         aria-label="Información sobre el IRPF"
         title="Información sobre el IRPF"
-        className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-[#DCE2E9] bg-white text-[#7C8797] transition-colors hover:border-[#173B8F] hover:bg-[#F3F6FC] hover:text-[#173B8F]"
+        className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-line-subtle bg-surface text-ink-muted transition-colors hover:border-brand hover:bg-surface-2 hover:text-brand-ink"
       >
         <Info className="h-3 w-3" strokeWidth={1.8} />
       </button>
 
       {showIrpfInfo && (
         <div
-          className="absolute right-0 top-7 z-50 w-[300px] rounded-xl border border-[#DCE2E9] bg-white p-4 text-left shadow-[0_8px_30px_rgba(24,42,69,0.12)]"
+          className="absolute right-0 top-7 z-50 w-[min(300px,calc(100vw-2rem))] rounded-xl border border-line-subtle bg-surface p-4 text-left shadow-lg"
           onMouseEnter={() => setShowIrpfInfo(true)}
         >
-          <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#182A45]">
+          <p className="m-mono text-ink">
             ¿Qué es el IRPF?
           </p>
 
-          <p className="mt-2 text-[11px] leading-5 text-[#667386]">
+          <p className="mt-2 text-xs leading-5 text-ink-2">
             Es una retención a cuenta del Impuesto sobre la Renta de las
             Personas Físicas. Cuando corresponde, el pagador retiene una
             parte del importe de los servicios profesionales y la ingresa
             en Hacienda a nombre del profesional.
           </p>
 
-          <p className="mt-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#182A45]">
+          <p className="mt-3 m-mono text-ink">
             ¿Cuándo se aplica?
           </p>
 
-          <p className="mt-2 text-[11px] leading-5 text-[#667386]">
+          <p className="mt-2 text-xs leading-5 text-ink-2">
             Se aplica en determinados rendimientos de actividades
             profesionales cuando el pagador está obligado a practicar
             retención. El tipo general es del 15 %, aunque existen
@@ -2109,13 +1909,13 @@ onStripeInvoice: (
     </div>
   </div>
 
-  <p className="mt-2 text-[15px] font-semibold tracking-tight text-[#26344A]">
+  <p className="mt-2 text-[15px] font-semibold tracking-tight text-ink">
     {Boolean(document.data.irpf_aplicado)
       ? `− ${formatCurrency(irpfImporte)}`
       : "No aplicado"}
   </p>
 
-  <p className="mt-1 text-[10px] leading-4 text-[#98A2B3]">
+  <p className="mt-1 text-xs leading-4 text-ink-muted">
     {Boolean(document.data.irpf_aplicado)
       ? "Retención que suele descontarse del importe a pagar y que el cliente ingresa en Hacienda por cuenta del profesional."
       : "No se practica esta retención en esta factura, por lo que no se descuenta del importe a pagar."}
@@ -2126,17 +1926,17 @@ onStripeInvoice: (
         {/* ============================================================
             IMPORTE A PAGAR
         ============================================================ */}
-<div className="flex items-center justify-between gap-6 rounded-b-2xl border-t border-[#E7EBF0] bg-[#F8FAFC] px-6 py-5 sm:px-7">          <div>
-            <p className="text-[9px] font-semibold uppercase tracking-[0.14em] text-[#98A2B3]">
+<div className="flex items-center justify-between gap-6 rounded-b-2xl border-t border-line-subtle bg-surface-2 px-6 py-5 sm:px-7">          <div>
+            <p className="m-mono text-ink-muted">
               Importe a pagar
             </p>
 
-            <p className="mt-1 text-[11px] text-[#718096]">
+            <p className="mt-1 text-xs text-ink-muted">
               Cantidad exigible de la factura
             </p>
           </div>
 
-          <span className="shrink-0 text-[23px] font-semibold tracking-tight text-[#182A45]">
+          <span className="shrink-0 text-[23px] font-semibold tracking-tight text-ink">
             {formatCurrency(amountToPay)}
           </span>
         </div>
@@ -2148,8 +1948,8 @@ onStripeInvoice: (
   {/* ============================================================
       INFORMACIÓN
   ============================================================ */}
-  <section className="border border-[#E3E8EE] bg-white p-5">
-    <p className="text-[10px] font-semibold uppercase tracking-[0.15em] text-[#7C8797]">
+  <section className="border border-line-subtle bg-surface p-5">
+    <p className="m-mono text-ink-muted">
       Información
     </p>
 
@@ -2185,14 +1985,14 @@ onStripeInvoice: (
       <DetailInfo
         label="Vencimiento"
         value={formatDate(data.fecha_vencimiento)}
-        valueClass={overdue ? "text-[#A56A00]" : undefined}
+        valueClass={overdue ? "text-warning" : undefined}
       />
 
       {data.fecha_pago && (
         <DetailInfo
           label="Fecha de pago"
           value={formatDate(data.fecha_pago)}
-          valueClass="text-[#247A49]"
+          valueClass="text-success"
         />
       )}
 
@@ -2208,22 +2008,22 @@ onStripeInvoice: (
         value={projectOwnerLabel}
       />
       {associatedQuotation && (
-  <div className="border-t border-[#EEF1F4] pt-4">
-    <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-[#98A2B3]">
+  <div className="border-t border-divider pt-4">
+    <p className="m-mono text-ink-muted">
       Presupuesto asociado
     </p>
 
-    <p className="mt-1 text-[12px] font-semibold text-[#26344A]">
+    <p className="mt-1 text-[12px] font-semibold text-ink">
       {associatedQuotation.numero_presupuesto}
     </p>
 
     {associatedQuotation.titulo && (
-      <p className="mt-1 text-[10px] leading-4 text-[#718096]">
+      <p className="mt-1 text-xs leading-4 text-ink-muted">
         {associatedQuotation.titulo}
       </p>
     )}
 
- <a href={`/area-cliente/presupuestos#quotation=${encodeURIComponent(associatedQuotation.id)}`} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#173B8F] transition-colors hover:text-[#102A66]" > Ver presupuesto <ArrowRight className="h-3.5 w-3.5" /> </a>
+ <a href={`/area-cliente/presupuestos#quotation=${encodeURIComponent(associatedQuotation.id)}`} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-brand-ink transition-colors hover:text-brand-ink" > Ver presupuesto <ArrowRight className="h-3.5 w-3.5" /> </a>
   </div>
 )}
     </div>
@@ -2234,14 +2034,14 @@ onStripeInvoice: (
       ALERTA DE VENCIMIENTO
   ============================================================ */}
   {overdue && (
-    <div className="border border-[#F0DEB7] bg-[#FFF7E8] px-5 py-4">
+    <div className="border border-warning-line bg-warning-bg px-5 py-4">
       <div className="flex items-start gap-3">
         <AlertCircle
-          className="mt-0.5 h-4 w-4 shrink-0 text-[#A56A00]"
+          className="mt-0.5 h-4 w-4 shrink-0 text-warning"
           strokeWidth={1.7}
         />
 
-        <p className="text-[11px] leading-5 text-[#8B640F]">
+        <p className="text-xs leading-5 text-warning">
           La fecha de vencimiento de esta factura ya ha sido superada.
         </p>
       </div>
@@ -2251,41 +2051,41 @@ onStripeInvoice: (
   {/* ============================================================
       HISTORIAL DE PAGOS
   ============================================================ */}
-  <section className="border border-[#E3E8EE] bg-white p-5">
+  <section className="border border-line-subtle bg-surface p-5">
     <div className="flex items-end justify-between gap-3">
       <div>
-        <p className="text-[10px] font-semibold uppercase tracking-[0.15em] text-[#7C8797]">
+        <p className="m-mono text-ink-muted">
           Pagos
         </p>
 
-        <h2 className="mt-1 text-[16px] font-semibold tracking-tight text-[#182A45]">
+        <h2 className="mt-1 text-[16px] font-semibold tracking-tight text-ink">
           Historial de pagos
         </h2>
       </div>
 
-      <span className="shrink-0 text-[10px] text-[#8A95A5]">
+      <span className="shrink-0 text-xs text-ink-muted">
         {payments.length}{" "}
         {payments.length === 1 ? "registro" : "registros"}
       </span>
     </div>
 
     {payments.length === 0 ? (
-      <div className="mt-5 border-y border-[#EEF1F4] py-7 text-center">
+      <div className="mt-5 border-y border-divider py-7 text-center">
         <Clock3
-          className="mx-auto mb-3 h-5 w-5 text-[#AAB3BF]"
+          className="mx-auto mb-3 h-5 w-5 text-ink-muted"
           strokeWidth={1.6}
         />
 
-        <p className="text-[11px] font-medium text-[#536176]">
+        <p className="text-xs font-medium text-ink-2">
           No hay pagos registrados
         </p>
 
-        <p className="mt-1 text-[10px] leading-4 text-[#8792A2]">
+        <p className="mt-1 text-xs leading-4 text-ink-muted">
           Los pagos confirmados se mostrarán aquí.
         </p>
       </div>
     ) : (
-      <div className="mt-5 divide-y divide-[#EEF1F4] border-y border-[#EEF1F4]">
+      <div className="mt-5 divide-y divide-divider border-y border-divider">
         {payments.map((payment) => (
           <div
             key={payment.id}
@@ -2293,18 +2093,18 @@ onStripeInvoice: (
           >
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <p className="truncate text-[11px] font-medium text-[#445166]">
+                <p className="truncate text-xs font-medium text-ink-2">
                   {payment.description || "Pago de factura"}
                 </p>
 
-                <p className="mt-1 text-[9px] text-[#98A2B3]">
+                <p className="mt-1 text-xs text-ink-muted">
                   {formatCompactDate(
                     payment.paid_at || payment.created_at,
                   )}
                 </p>
               </div>
 
-              <span className="shrink-0 text-[11px] font-semibold text-[#26344A]">
+              <span className="shrink-0 text-xs font-semibold text-ink">
                 {formatPaymentAmount(
                   payment.amount,
                   payment.currency,
@@ -2315,13 +2115,13 @@ onStripeInvoice: (
             <div className="mt-2">
               <span
                 className={[
-                  "inline-flex w-fit rounded-full border px-2.5 py-1 text-[9px] font-semibold",
+                  "inline-flex w-fit rounded-full border px-2.5 py-1 text-xs font-semibold",
                   payment.status === "succeeded"
-                    ? "border-[#CDE8D8] bg-[#ECF8F1] text-[#247A49]"
+                    ? "border-success-line bg-success-bg text-success"
                     : payment.status === "failed" ||
                         payment.status === "canceled"
-                      ? "border-[#E0E5EA] bg-[#F4F6F8] text-[#667386]"
-                      : "border-[#DDD7E5] bg-[#F3F0F6] text-[#4B3E57]",
+                      ? "border-line-subtle bg-surface-3 text-ink-2"
+                      : "border-line bg-surface-3 text-ink",
                 ].join(" ")}
               >
                 {payment.status === "succeeded"
@@ -2335,7 +2135,7 @@ onStripeInvoice: (
             </div>
 
             {payment.stripe_payment_intent_id && (
-              <p className="mt-2 text-[9px] text-[#98A2B3]">
+              <p className="mt-2 text-xs text-ink-muted">
                 PaymentIntent registrado
               </p>
             )}
@@ -2348,7 +2148,7 @@ onStripeInvoice: (
         onClick={() =>
   void onStripeInvoice(data.id, "view")
 }
-        className="inline-flex items-center gap-1.5 rounded-full border border-[#DCE2E9] bg-white px-3 py-2 text-[10px] font-semibold text-[#445166] transition-colors hover:border-[#173B8F] hover:bg-[#F3F6FC] hover:text-[#173B8F]"
+        className="inline-flex items-center gap-1.5 rounded-full border border-line-subtle bg-surface px-3 py-2 text-xs font-semibold text-ink-2 transition-colors hover:border-brand hover:bg-surface-2 hover:text-brand-ink"
       >
         <FileText className="h-3.5 w-3.5" strokeWidth={1.7} />
         Ver factura de Stripe
@@ -2359,7 +2159,7 @@ onStripeInvoice: (
         onClick={() =>
   void onStripeInvoice(data.id, "download")
 }
-        className="inline-flex items-center gap-1.5 rounded-full border border-[#DCE2E9] bg-white px-3 py-2 text-[10px] font-semibold text-[#445166] transition-colors hover:border-[#173B8F] hover:bg-[#F3F6FC] hover:text-[#173B8F]"
+        className="inline-flex items-center gap-1.5 rounded-full border border-line-subtle bg-surface px-3 py-2 text-xs font-semibold text-ink-2 transition-colors hover:border-brand hover:bg-surface-2 hover:text-brand-ink"
       >
         <Download className="h-3.5 w-3.5" strokeWidth={1.7} />
         Descargar factura de Stripe
@@ -2377,9 +2177,9 @@ onStripeInvoice: (
     
 
 {invoiceCanBePaid && !isProjectOwner && (
-  <div className="border border-[#F0DEB7] bg-[#FFF7E8] px-5 py-4">
-    <p className="text-[11px] leading-5 text-[#8B640F]">
-      Solo el responsable del proyecto puede pagar esta factura.
+  <div className="border border-warning-line bg-warning-bg px-5 py-4">
+    <p className="text-xs leading-5 text-warning">
+      Solo el titular de la factura puede pagarla.
     </p>
   </div>
 )}
@@ -2523,9 +2323,9 @@ function PaymentAcknowledgementCard({
   onPay: () => void;
 }) {
   return (
-    <section className="border border-[#DCE4F0] bg-white p-5 sm:p-7">
+    <section className="border border-line-subtle bg-surface p-5 sm:p-7">
       <div className="flex items-start gap-3">
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#F3F6FC] text-[#173B8F]">
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface-2 text-brand-ink">
           <ShieldCheck
             className="h-4 w-4"
             strokeWidth={1.7}
@@ -2533,29 +2333,29 @@ function PaymentAcknowledgementCard({
         </div>
 
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-[0.15em] text-[#7C8797]">
+          <p className="m-mono text-ink-muted">
             Pago seguro
           </p>
 
-          <h2 className="mt-1 text-[17px] font-semibold tracking-tight text-[#182A45]">
+          <h2 className="mt-1 text-[17px] font-semibold tracking-tight text-ink">
             Pagar factura
           </h2>
 
-          <p className="mt-1.5 text-[12px] leading-5 text-[#718096]">
+          <p className="mt-1.5 text-[12px] leading-5 text-ink-muted">
             Antes de realizar el pago, consulta el documento PDF
             correspondiente a esta factura y confirma que has leído su contenido.
           </p>
         </div>
       </div>
 
-      <div className="mt-5 border border-[#E4E9EF] bg-[#F8FAFC] p-4">
+      <div className="mt-5 border border-line-subtle bg-surface-2 p-4">
         <div className="flex items-start gap-3">
           <Info
-            className="mt-0.5 h-4 w-4 shrink-0 text-[#173B8F]"
+            className="mt-0.5 h-4 w-4 shrink-0 text-brand-ink"
             strokeWidth={1.7}
           />
 
-          <p className="text-[11px] leading-5 text-[#667386]">
+          <p className="text-xs leading-5 text-ink-2">
             La información mostrada en esta pantalla tiene carácter
             meramente informativo. El documento PDF adjunto constituye
             el documento de referencia de la factura y contiene la
@@ -2570,10 +2370,10 @@ function PaymentAcknowledgementCard({
           onClick={onOpenPdf}
           disabled={!hasPdf || paymentLoading}
           className={[
-            "inline-flex items-center gap-2 rounded-full border px-4 py-2.5 text-[11px] font-semibold transition-colors",
+            "inline-flex items-center gap-2 rounded-full border px-4 py-2.5 text-xs font-semibold transition-colors",
             hasPdf
-              ? "border-[#DCE2E9] bg-white text-[#173B8F] hover:border-[#173B8F] hover:bg-[#F3F6FC]"
-              : "cursor-not-allowed border-[#E4E9EF] bg-[#F8FAFC] text-[#98A2B3]",
+              ? "border-line-subtle bg-surface text-brand-ink hover:border-brand hover:bg-surface-2"
+              : "cursor-not-allowed border-line-subtle bg-surface-2 text-ink-muted",
           ].join(" ")}
         >
           <FileText
@@ -2589,8 +2389,8 @@ function PaymentAcknowledgementCard({
       </div>
 
       {!hasPdf && (
-        <div className="mt-4 border border-[#F0DEB7] bg-[#FFF7E8] px-4 py-3">
-          <p className="text-[11px] leading-5 text-[#8B640F]">
+        <div className="mt-4 border border-warning-line bg-warning-bg px-4 py-3">
+          <p className="text-xs leading-5 text-warning">
             Esta factura todavía no tiene un PDF disponible. El pago se habilitará cuando exista el documento correspondiente.
           </p>
         </div>
@@ -2600,8 +2400,8 @@ function PaymentAcknowledgementCard({
         className={[
           "mt-5 flex cursor-pointer items-start gap-3 border p-4 transition-colors",
           acknowledged
-            ? "border-[#C9D7EE] bg-[#F5F8FD]"
-            : "border-[#E4E9EF] bg-white hover:border-[#CCD5E0]",
+            ? "border-line bg-surface-2"
+            : "border-line-subtle bg-surface hover:border-line",
         ].join(" ")}
       >
         <input
@@ -2613,10 +2413,10 @@ function PaymentAcknowledgementCard({
             )
           }
  disabled={!pdfOpened || paymentLoading}
-          className="mt-0.5 h-4 w-4 shrink-0 accent-[#173B8F]"
+          className="mt-0.5 h-4 w-4 shrink-0 accent-brand-ink"
         />
 
-        <span className="text-[11px] leading-5 text-[#536176]">
+        <span className="text-xs leading-5 text-ink-2">
           He leído el documento PDF correspondiente a esta factura
           y declaro haber tenido acceso a su contenido, incluyendo
           la información fiscal, legal y las condiciones indicadas
@@ -2624,13 +2424,13 @@ function PaymentAcknowledgementCard({
         </span>
       </label>
 
-      <div className="mt-6 flex flex-col gap-4 border-t border-[#E7EBF0] pt-5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="mt-6 flex flex-col gap-4 border-t border-line-subtle pt-5 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-[#98A2B3]">
+          <p className="m-mono text-ink-muted">
             Importe a pagar
           </p>
 
-          <p className="mt-1 text-xl font-semibold tracking-tight text-[#182A45]">
+          <p className="mt-1 text-xl font-semibold tracking-tight text-ink">
             {formatCurrency(amount)}
           </p>
         </div>
@@ -2640,10 +2440,10 @@ function PaymentAcknowledgementCard({
           onClick={onPay}
           disabled={!paymentReady}
           className={[
-            "inline-flex items-center justify-center gap-2 rounded-full px-5 py-3 text-[11px] font-semibold transition-all",
+            "inline-flex items-center justify-center gap-2 rounded-full px-5 py-3 text-xs font-semibold transition-all",
             paymentReady
-              ? "bg-[#173B8F] text-white hover:bg-[#102A66]"
-              : "cursor-not-allowed bg-[#E8EDF4] text-[#98A2B3]",
+              ? "bg-brand text-on-brand hover:bg-brand-hover"
+              : "cursor-not-allowed bg-line-subtle text-ink-muted",
           ].join(" ")}
         >
           {paymentLoading ? (
@@ -2666,7 +2466,7 @@ function PaymentAcknowledgementCard({
         </button>
       </div>
 
-      <div className="mt-4 flex items-center justify-end gap-1.5 text-[10px] text-[#8A95A5]">
+      <div className="mt-4 flex items-center justify-end gap-1.5 text-xs text-ink-muted">
         <Lock
           className="h-3 w-3"
           strokeWidth={1.7}
@@ -2687,13 +2487,13 @@ function DetailInfo({
 }) {
   return (
     <div>
-      <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-[#98A2B3]">
+      <p className="m-mono text-ink-muted">
         {label}
       </p>
 
       <p
         className={[
-          "mt-1 text-[11px] font-medium text-[#445166]",
+          "mt-1 text-xs font-medium text-ink-2",
           valueClass || "",
         ].join(" ")}
       >
@@ -2705,19 +2505,19 @@ function DetailInfo({
 
 function ErrorBlock({ message }: { message: string }) {
   return (
-    <div className="border-y border-[#E7EBF0] py-8">
+    <div className="rounded-2xl border border-line-subtle bg-surface p-5 sm:p-8">
       <div className="flex items-start gap-3">
         <AlertCircle
-          className="mt-0.5 h-5 w-5 shrink-0 text-[#B53A3A]"
+          className="mt-0.5 h-5 w-5 shrink-0 text-danger"
           strokeWidth={1.7}
         />
 
         <div>
-          <p className="text-[13px] font-semibold text-[#26344A]">
+          <p className="text-[13px] font-semibold text-ink">
             No se pudo cargar la facturación
           </p>
 
-          <p className="mt-1 text-[12px] leading-5 text-[#718096]">
+          <p className="mt-1 text-[12px] leading-5 text-ink-muted">
             {message}
           </p>
         </div>

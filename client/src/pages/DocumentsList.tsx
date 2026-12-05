@@ -1,3 +1,4 @@
+import { StatCard } from "@/components/modira/PageKit";
 import { useCallback, useEffect, useMemo, useState, type ComponentType } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useLocation } from "wouter";
@@ -81,8 +82,9 @@ type MaintenanceInvoiceRow = {
   id: string;
   company_id: string;
   maintenance_contract_id: string | null;
-  numero_factura: string | null;
+  invoice_kind?: "maintenance" | "hosting" | null;
   serie: string | null;
+  numero: number | string | null;
   descripcion: string | null;
   estado: string;
   fecha_emision: string | null;
@@ -155,17 +157,17 @@ const statusClasses = (value: string | null | undefined) => {
     case "accepted":
     case "pagada":
     case "paid":
-      return "border-[#CDE8D8] bg-[#ECF8F1] text-[#247A49]";
+      return "border-success-line bg-success-bg text-success";
     case "rechazado":
     case "rejected":
     case "cancelada":
     case "cancelled":
-      return "border-[#F0D0D0] bg-[#FFF0F0] text-[#B53A3A]";
+      return "border-danger-line bg-danger-bg text-danger";
     case "vencida":
     case "overdue":
-      return "border-[#F0DEB7] bg-[#FFF7E8] text-[#A56A00]";
+      return "border-warning-line bg-warning-bg text-warning";
     default:
-      return "border-[#E0E5EA] bg-[#F4F6F8] text-[#667386]";
+      return "border-line-subtle bg-surface-3 text-ink-2";
   }
 };
 
@@ -176,198 +178,58 @@ const categoryLabel = (category: DocumentItem["category"]) => {
 };
 
 const categoryClasses = (_category: Exclude<DocumentCategory, "all">) =>
-  "border-[#DCE2E9] bg-[#F5F7FA] text-[#64748B]";
+  "border-line-subtle bg-surface-2 text-ink-2";
 
 const getDocumentDate = (item: DocumentItem) =>
   new Date(item.date || 0).getTime();
 
-const ClientAreaSidebar = ({
-  isOpen,
-  onToggle,
-  location,
-  onNavigate,
-  onLogout,
-}: {
+/*
+ * La navegación del área de cliente vive ahora en el armazón compartido
+ * (components/ClientShell.tsx, montado por ClientRoute) como barra
+ * superior. Este componente se mantiene como no-op para no alterar el
+ * resto de la página; los destinos (incluidos #perfil y #ayuda) siguen
+ * disponibles desde la barra superior y el menú de cuenta.
+ */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+const ClientAreaSidebar = (_props: {
   isOpen: boolean;
   onToggle: () => void;
   location: string;
   onNavigate: (path: string) => void;
   onLogout: () => void;
-}) => {
-  const navigationItems = [
-    { label: "Inicio", path: "/area-cliente", icon: Home },
-    { label: "Mi perfil", path: "#perfil", icon: UserRound },
-    { label: "Mis proyectos", path: "/area-cliente/proyectos", icon: BriefcaseBusiness },
-    { label: "Mantenimiento", path: "/area-cliente/mantenimiento", icon: Wrench },
-    { label: "Presupuestos", path: "/area-cliente/presupuestos", icon: FileText },
-    { label: "Facturación", path: "/area-cliente/facturacion", icon: Receipt },
-    { label: "Documentos", path: "/area-cliente/documentos", icon: FileText },
-    { label: "Soporte técnico", path: "/area-cliente/soporte", icon: Wrench },
-    { label: "Ayuda", path: "#ayuda", icon: CircleHelp },
-  ];
-
-  const isActive = (path: string) => {
-    if (path.startsWith("#")) return false;
-    if (path === "/area-cliente") return location === "/area-cliente";
-    return location.startsWith(path);
-  };
-
-  return (
-    <>
-      {isOpen && (
-        <button
-          type="button"
-          aria-label="Cerrar menú"
-          onClick={onToggle}
-          className="fixed inset-0 z-40 bg-[#102A66]/5 lg:hidden"
-        />
-      )}
-
-      <aside
-        className={[
-          "fixed left-0 top-0 z-50 flex h-screen flex-col border-r border-[#E3E8EE] bg-white transition-[width] duration-200 ease-out",
-          isOpen ? "w-[236px]" : "w-[62px]",
-        ].join(" ")}
-      >
-        <div className="flex h-[72px] shrink-0 items-center border-b border-[#E8ECF2] px-3">
-          {isOpen ? (
-            <>
-              <div className="flex min-w-0 flex-1 items-center px-2">
-                <span className="modira-font text-lg tracking-wide text-[#26344A]">
-                  MODIRA
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={onToggle}
-                aria-label="Cerrar menú"
-                title="Cerrar menú"
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[#718096] transition-colors hover:bg-[#F2F5F9] hover:text-[#173B8F]"
-              >
-                <X className="h-4 w-4" strokeWidth={1.8} />
-              </button>
-            </>
-          ) : (
-            <button
-              type="button"
-              onClick={onToggle}
-              aria-label="Abrir menú"
-              title="Abrir menú"
-              className="flex h-8 w-full items-center justify-center rounded-md text-[#718096] transition-colors hover:bg-[#F2F5F9] hover:text-[#173B8F]"
-            >
-              <Menu className="h-5 w-5" strokeWidth={1.8} />
-            </button>
-          )}
-        </div>
-
-        <nav className="flex-1 overflow-y-auto px-2 py-4">
-          <div className="space-y-1">
-            {navigationItems.map((item) => {
-              const Icon = item.icon;
-              const active = isActive(item.path);
-
-              return (
-                <button
-                  key={item.label}
-                  type="button"
-                  onClick={() => onNavigate(item.path)}
-                  title={!isOpen ? item.label : undefined}
-                  className={[
-                    "group flex w-full items-center rounded-md text-left transition-colors duration-150",
-                    isOpen ? "gap-3 px-3 py-2.5" : "justify-center px-2 py-2.5",
-                    active
-                      ? "bg-[#173B8F] text-white"
-                      : "text-[#647187] hover:bg-[#F3F5F8] hover:text-[#173B8F]",
-                  ].join(" ")}
-                >
-                  <Icon className="h-[17px] w-[17px] shrink-0" strokeWidth={1.75} />
-                  {isOpen && (
-                    <span className="truncate text-[12px] font-medium">
-                      {item.label}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </nav>
-
-        <div className="shrink-0 border-t border-[#E8ECF2] p-2">
-          <button
-            type="button"
-            onClick={onLogout}
-            title={!isOpen ? "Cerrar sesión" : undefined}
-            className={[
-              "flex w-full items-center rounded-md text-[#718096] transition-colors duration-150 hover:bg-[#F3F5F8] hover:text-[#173B8F]",
-              isOpen ? "gap-3 px-3 py-2.5" : "justify-center px-2 py-2.5",
-            ].join(" ")}
-          >
-            <LogOut className="h-[17px] w-[17px] shrink-0" strokeWidth={1.75} />
-            {isOpen && <span className="text-[12px] font-medium">Cerrar sesión</span>}
-          </button>
-        </div>
-      </aside>
-    </>
-  );
-};
+}) => null;
 
 const DocumentStatCard = ({
   label,
   value,
   detail,
-  icon: Icon,
-  active,
+  icon,
+  lead,
 }: {
   label: string;
   value: number;
   detail: string;
   icon: ComponentType<{ className?: string; strokeWidth?: number }>;
   active: boolean;
-}) => (
-  <div
-    className={[
-      "min-h-[116px] px-5 py-5 sm:px-7",
-      active ? "bg-[#173B8F] text-white" : "bg-white/50 text-[#1E2D43]",
-    ].join(" ")}
-  >
-    <div className="flex h-full items-start justify-between gap-3">
-      <div className="min-w-0">
-        <p
-          className={[
-            "text-[10px] font-semibold uppercase tracking-[0.13em]",
-            active ? "text-white/75" : "text-[#8A95A4]",
-          ].join(" ")}
-        >
-          {label}
-        </p>
-        <p
-          className={[
-            "mt-2 text-2xl font-semibold tracking-tight",
-            active ? "text-white" : "text-[#1E2D43]",
-          ].join(" ")}
-        >
-          {value}
-        </p>
-        <p
-          className={[
-            "mt-0.5 truncate text-xs",
-            active ? "text-white/80" : "text-[#8A95A4]",
-          ].join(" ")}
-        >
-          {detail}
-        </p>
-      </div>
+  lead?: boolean;
+}) => <StatCard item={{ label, value, detail, icon, lead }} />;
 
-      <Icon
-        className={[
-          "mt-0.5 h-4 w-4 shrink-0",
-          active ? "text-white/80" : "text-[#A1AAB7]",
-        ].join(" ")}
-        strokeWidth={1.7}
-      />
-    </div>
-  </div>
-);
+const categoryIconClasses = (category: DocumentItem["category"]) => {
+  if (category === "quotation") return "bg-plum-bg text-plum";
+  if (category === "invoice") return "bg-surface-3 text-brand-ink";
+  return "bg-surface-3 text-ink-2";
+};
+
+/** «application/pdf» → «PDF»; lo que no se reconoce, en mayúsculas cortas. */
+const formatLabel = (mimeType: string | null | undefined) => {
+  const value = (mimeType || "application/pdf").toLowerCase();
+  if (value.includes("pdf")) return "PDF";
+  if (value.includes("xml")) return "XML";
+  if (value.includes("spreadsheet") || value.includes("excel")) return "Excel";
+  if (value.includes("word")) return "Word";
+  if (value.startsWith("image/")) return value.slice(6).toUpperCase();
+  return value.split("/").pop()?.toUpperCase() || "Archivo";
+};
 
 const DocumentPreview = ({
   document,
@@ -378,102 +240,83 @@ const DocumentPreview = ({
   onOpen: (document: DocumentItem) => void;
   onDownload: (document: DocumentItem) => void;
 }) => {
+  const meta = [
+    `${document.dateLabel} ${formatCompactDate(document.date)}`,
+    formatLabel(document.mimeType),
+    document.fileSize !== null ? formatFileSize(document.fileSize) : null,
+    document.version !== null ? `Versión ${document.version}` : null,
+  ].filter(Boolean);
+
   return (
-    <article className="group border-b border-[#E7EBF0] py-5 last:border-b-0">
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:gap-6">
-        <div className="flex min-w-0 flex-1 items-start gap-4">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center border border-[#E1E6EC] bg-[#F8FAFC] text-[#718096]">
-            <FileText className="h-5 w-5" strokeWidth={1.65} />
-          </div>
-
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <h3
-                className="truncate text-[13px] font-semibold text-[#344054]"
-                title={document.fileName}
-              >
-                {document.fileName}
-              </h3>
-
-              <span
-                className={[
-                  "inline-flex shrink-0 items-center rounded-full border px-2.5 py-1 text-[9px] font-semibold uppercase tracking-[0.08em]",
-                  categoryClasses(document.category),
-                ].join(" ")}
-              >
-                {categoryLabel(document.category)}
-              </span>
-
-              {document.isAuxiliary && (
-                <span className="inline-flex shrink-0 items-center rounded-full border border-[#E0E5EA] bg-[#F7F8FA] px-2.5 py-1 text-[9px] font-semibold uppercase tracking-[0.08em] text-[#7A8493]">
-                  Auxiliar
-                </span>
-              )}
-            </div>
-
-            <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] text-[#8A95A4]">
-              <span>{document.reference}</span>
-              {document.projectName && (
-                <>
-                  <span className="text-[#D0D5DD]">·</span>
-                  <span>Proyecto · {document.projectName}</span>
-                </>
-              )}
-            </div>
-
-            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-              <span className="text-[10px] text-[#697689]">
-                <strong className="font-semibold text-[#52627A]">{document.dateLabel}:</strong>{" "}
-                {formatCompactDate(document.date)}
-              </span>
-
-              <span className="text-[10px] text-[#697689]">
-                <strong className="font-semibold text-[#52627A]">Formato:</strong>{" "}
-                {document.mimeType || "application/pdf"}
-              </span>
-
-              {document.fileSize !== null && (
-                <span className="text-[10px] text-[#697689]">
-                  <strong className="font-semibold text-[#52627A]">Tamaño:</strong>{" "}
-                  {formatFileSize(document.fileSize)}
-                </span>
-              )}
-
-              {document.version !== null && (
-                <span className="text-[10px] text-[#697689]">
-                  <strong className="font-semibold text-[#52627A]">Versión:</strong>{" "}
-                  {document.version}
-                </span>
-              )}
-
-              {document.status && (
-                <span
-                  className={[
-                    "inline-flex items-center rounded-full border px-2 py-1 text-[9px] font-medium",
-                    statusClasses(document.status),
-                  ].join(" ")}
-                >
-                  {statusLabel(document.status)}
-                </span>
-              )}
-            </div>
-
-            {document.description && (
-              <p className="mt-2 line-clamp-2 text-[10px] leading-4 text-[#8993A2]">
-                {document.description}
-              </p>
-            )}
-
-          </div>
+    <article className="group border-b border-line-subtle px-4 py-4 transition-colors last:border-b-0 hover:bg-surface-2 sm:px-5">
+      <div className="flex items-start gap-3 sm:items-center sm:gap-4">
+        <div
+          aria-hidden="true"
+          className={[
+            "flex h-10 w-10 shrink-0 items-center justify-center rounded-full",
+            categoryIconClasses(document.category),
+          ].join(" ")}
+        >
+          <FileText className="h-4 w-4" strokeWidth={1.7} />
         </div>
 
-        <div className="flex shrink-0 items-center gap-2 lg:pl-2">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+            <h3
+              className="min-w-0 max-w-full truncate text-[14px] font-semibold text-ink"
+              title={document.fileName}
+            >
+              {document.fileName}
+            </h3>
+
+            <span
+              className={[
+                "inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 m-mono",
+                categoryClasses(document.category),
+              ].join(" ")}
+            >
+              {categoryLabel(document.category)}
+            </span>
+
+            {document.isAuxiliary && (
+              <span className="inline-flex shrink-0 items-center rounded-full border border-line-subtle bg-surface-2 px-2 py-0.5 m-mono text-ink-muted">
+                Auxiliar
+              </span>
+            )}
+
+            {document.status && (
+              <span
+                className={[
+                  "inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold",
+                  statusClasses(document.status),
+                ].join(" ")}
+              >
+                {statusLabel(document.status)}
+              </span>
+            )}
+          </div>
+
+          <p className="mt-1 text-[12px] text-ink-muted [overflow-wrap:anywhere]">
+            {document.reference}
+            {document.projectName ? ` · ${document.projectName}` : ""}
+          </p>
+
+          <p className="mt-1 text-[12px] text-ink-2">{meta.join(" · ")}</p>
+
+          {document.description && (
+            <p className="mt-1 line-clamp-2 text-[12px] leading-5 text-ink-muted">
+              {document.description}
+            </p>
+          )}
+        </div>
+
+        <div className="flex shrink-0 flex-col gap-2 sm:flex-row">
           <button
             type="button"
             onClick={() => onOpen(document)}
             aria-label={`Ver ${document.fileName}`}
             title="Ver documento"
-            className="flex h-9 w-9 items-center justify-center rounded-full border border-[#DCE2E9] bg-white text-[#718096] transition-colors hover:border-[#173B8F] hover:bg-[#F5F8FD] hover:text-[#173B8F]"
+            className="flex h-10 w-10 items-center justify-center rounded-full border border-line-subtle bg-surface text-ink-muted transition-colors hover:border-brand hover:bg-surface-2 hover:text-brand-ink"
           >
             <ExternalLink className="h-4 w-4" strokeWidth={1.7} />
           </button>
@@ -483,7 +326,7 @@ const DocumentPreview = ({
             onClick={() => onDownload(document)}
             aria-label={`Descargar ${document.fileName}`}
             title="Descargar documento"
-            className="flex h-9 w-9 items-center justify-center rounded-full border border-[#DCE2E9] bg-white text-[#718096] transition-colors hover:border-[#173B8F] hover:bg-[#F5F8FD] hover:text-[#173B8F]"
+            className="flex h-10 w-10 items-center justify-center rounded-full border border-line-subtle bg-surface text-ink-muted transition-colors hover:border-brand hover:bg-surface-2 hover:text-brand-ink"
           >
             <Download className="h-4 w-4" strokeWidth={1.7} />
           </button>
@@ -621,7 +464,7 @@ export default function ClientDocuments() {
         supabase
           .from("maintenance_invoices")
           .select(
-            "id,company_id,maintenance_contract_id,numero_factura,serie,descripcion,estado,fecha_emision,fecha_vencimiento,periodo_inicio,periodo_fin,document_path,document_mime_type,document_file_size,document_uploaded_at,document_uploaded_by,stripe_pdf_storage_path,pdf_storage_path,electronic_document_storage_path,created_at,updated_at",
+            "id,company_id,maintenance_contract_id,invoice_kind,serie,numero,descripcion,estado,fecha_emision,fecha_vencimiento,periodo_inicio,periodo_fin,document_path,document_mime_type,document_file_size,document_uploaded_at,document_uploaded_by,stripe_pdf_storage_path,pdf_storage_path,electronic_document_storage_path,created_at,updated_at",
           )
           .order("created_at", { ascending: false }),
       ]);
@@ -673,6 +516,21 @@ export default function ClientDocuments() {
       } else {
         setMaintenanceInvoices(
           (maintenanceInvoicesResult.data || []) as MaintenanceInvoiceRow[],
+        );
+      }
+
+      // Avisar al cliente si alguna categoría no se pudo cargar, en lugar
+      // de mostrar silenciosamente una lista incompleta.
+      const failedSections = [
+        projectDocumentsResult.error ? "documentos de proyecto" : null,
+        quotationsResult.error ? "presupuestos" : null,
+        invoicesResult.error ? "facturas" : null,
+        maintenanceInvoicesResult.error ? "facturas de mantenimiento" : null,
+      ].filter((section): section is string => Boolean(section));
+
+      if (failedSections.length > 0) {
+        toast.error(
+          `No se han podido cargar algunos documentos (${failedSections.join(", ")}). Inténtalo de nuevo más tarde.`,
         );
       }
     } catch (err: any) {
@@ -781,15 +639,17 @@ export default function ClientDocuments() {
     }
 
     for (const invoice of maintenanceInvoices) {
+      // 242: las cuotas de hosting comparten tabla con el mantenimiento (serie H/HR).
+      const kindLabel = invoice.invoice_kind === "hosting" ? "hosting" : "mantenimiento";
       const referenceNumber =
-        [invoice.serie, invoice.numero_factura].filter(Boolean).join("-") ||
-        invoice.numero_factura ||
-        "Factura de mantenimiento";
+        [invoice.serie, invoice.numero]
+          .filter((part) => part !== null && part !== undefined && part !== "")
+          .join("-") || `Factura de ${kindLabel}`;
 
       const maintenancePaths = [
         {
           path: invoice.document_path,
-          label: "Factura de mantenimiento",
+          label: `Factura de ${kindLabel}`,
           auxiliary: false,
         },
         {
@@ -831,7 +691,7 @@ export default function ClientDocuments() {
           bucket: "maintenance-invoices",
           mimeType: invoice.document_mime_type || "application/pdf",
           fileSize: invoice.document_file_size ?? null,
-          reference: `Factura mantenimiento · ${referenceNumber}`,
+          reference: `Factura ${kindLabel} · ${referenceNumber}`,
           projectName: null,
           projectId: null,
           status: invoice.estado,
@@ -927,8 +787,8 @@ export default function ClientDocuments() {
 
   if (authLoading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#FBFCFE]">
-        <Loader2 className="h-7 w-7 animate-spin text-[#173B8F]" />
+      <div className="flex min-h-screen items-center justify-center bg-canvas">
+        <Loader2 className="h-7 w-7 animate-spin text-brand-ink" />
       </div>
     );
   }
@@ -946,7 +806,7 @@ export default function ClientDocuments() {
   ];
 
   return (
-    <div className="min-h-screen bg-[#FBFCFE] text-[#26344A]">
+    <div className="min-h-screen bg-canvas text-ink">
       <ClientAreaSidebar
         isOpen={sidebarOpen}
         onToggle={() => setSidebarOpen((value) => !value)}
@@ -955,34 +815,35 @@ export default function ClientDocuments() {
         onLogout={handleLogout}
       />
 
-      <main
+      <div
         className={[
-          sidebarOpen ? "ml-[62px] lg:ml-[236px]" : "ml-[62px]",
+          "",
           "[scrollbar-gutter:stable]",
         ].join(" ")}
       >
-        <ClientFloatingActions />
+        {/* Calendario y notificaciones: ahora en la barra superior (ClientShell) */}
 
-        <div className="mx-auto max-w-[1380px] px-5 pb-20 pt-10 sm:px-8 lg:px-12">
-          <section className="mb-8 border-b border-[#E6EAF0] pb-8">
+        <div className="m-page mx-auto w-full max-w-[1320px] px-4 pb-10 pt-6 sm:px-6 sm:pt-8 lg:px-10 lg:pb-16 lg:pt-10">
+          <section className="mb-6 sm:mb-8">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
               <div>
-                <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#7C8797]">
+                <p className="mb-1 m-mono text-ink-muted">
                   Área de Cliente
                 </p>
-                <h1 className="text-2xl font-semibold tracking-tight text-[#182A45] sm:text-3xl">
+                <h1 className="m-page-title">
                   Mis documentos
                 </h1>
-                <p className="mt-1.5 max-w-2xl text-sm text-[#718096]">
+                <p className="mt-1.5 max-w-2xl text-sm text-ink-muted">
                   Consulta, visualiza y descarga todos los documentos disponibles asociados a tu cuenta.
                 </p>
               </div>
             </div>
           </section>
 
-          <section className="mb-10 grid grid-cols-2 divide-x divide-y divide-[#E5E9EF] border-y border-[#E5E9EF] bg-white/40 lg:grid-cols-4 lg:divide-y-0">
+          <section className="m-reveal mb-10 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
             <DocumentStatCard
               label="Total de documentos"
+              lead
               value={counts.all}
               detail={counts.all === 1 ? "Documento disponible" : "Documentos disponibles"}
               icon={FileText}
@@ -1014,23 +875,23 @@ export default function ClientDocuments() {
           <section>
             <div className="mb-5 flex items-end justify-between gap-4">
               <div className="min-w-0">
-                <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#7C8797]">
+                <p className="mb-1 m-mono text-ink-muted">
                   Archivo documental
                 </p>
-                <h2 className="text-xl font-semibold tracking-tight text-[#182A45] sm:text-2xl">
+                <h2 className="m-h2 text-ink sm:text-[22px]">
                   Todos tus documentos
                 </h2>
               </div>
 
-              <span className="shrink-0 text-[11px] text-[#8A95A5]">
+              <span className="shrink-0 text-xs text-ink-muted">
                 {filteredDocuments.length} de {documents.length}
               </span>
             </div>
 
-            <div className="mb-8 border border-[#E3E8EE] bg-white p-4 sm:p-5">
-              <div className="flex h-11 items-center gap-3 rounded-lg border border-[#E3E8EE] bg-[#F8FAFC] px-3.5 transition-all focus-within:border-[#173B8F] focus-within:ring-1 focus-within:ring-[#173B8F]">
+            <div className="mb-6 rounded-2xl border border-line-subtle bg-surface p-4 sm:p-5">
+              <div className="flex h-11 items-center gap-3 rounded-lg border border-line-subtle bg-surface-2 px-3.5 transition-all focus-within:border-brand focus-within:ring-1 focus-within:ring-brand">
                 <Search
-                  className="h-4 w-4 shrink-0 text-[#8F9AAA]"
+                  className="h-4 w-4 shrink-0 text-ink-muted"
                   strokeWidth={1.7}
                 />
 
@@ -1038,12 +899,12 @@ export default function ClientDocuments() {
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
                   placeholder="Buscar documento por nombre, referencia o proyecto..."
-                  className="h-full min-w-0 !border-0 !bg-transparent !p-0 text-[13px] text-[#344054] !shadow-none !outline-none placeholder:text-[#9AA4B2] focus:!border-0 focus:!outline-none focus:!ring-0 focus-visible:!border-0 focus-visible:!outline-none focus-visible:!ring-0 focus-visible:ring-offset-0"
+                  className="h-full min-w-0 !border-0 !bg-transparent !p-0 text-[13px] text-ink !shadow-none !outline-none placeholder:text-ink-muted focus:!border-0 focus:!outline-none focus:!ring-0 focus-visible:!border-0 focus-visible:!outline-none focus-visible:!ring-0 focus-visible:ring-offset-0"
                 />
               </div>
 
               <div className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-2.5">
-                <span className="mr-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#8A95A5]">
+                <span className="mr-1 m-mono text-ink-muted">
                   Tipo
                 </span>
 
@@ -1055,11 +916,12 @@ export default function ClientDocuments() {
                       key={filter.id}
                       type="button"
                       onClick={() => setCategoryFilter(filter.id)}
+                      aria-pressed={active}
                       className={[
-                        "rounded-full border px-[18px] py-2 text-[12px] font-medium transition-all",
+                        "min-h-9 rounded-full border px-[18px] py-2 text-[12px] font-medium transition-all",
                         active
-                          ? "border-[#173B8F] bg-[#173B8F] text-white"
-                          : "border-[#DCE2E9] bg-white text-[#667386] hover:border-[#C6CFDA] hover:bg-[#F7F9FB] hover:text-[#173B8F]",
+                          ? "border-brand bg-brand text-on-brand"
+                          : "border-line-subtle bg-surface text-ink-2 hover:border-line hover:bg-surface-2 hover:text-brand-ink",
                       ].join(" ")}
                     >
                       {filter.label}
@@ -1070,48 +932,48 @@ export default function ClientDocuments() {
             </div>
 
             {loading ? (
-              <div className="border-y border-[#E7EBF0] py-14 text-center">
-                <Loader2 className="mx-auto mb-3 h-7 w-7 animate-spin text-[#173B8F]" />
-                <p className="text-[12px] text-[#718096]">
+              <div className="rounded-2xl border border-dashed border-line px-6 py-14 text-center">
+                <Loader2 className="mx-auto mb-3 h-7 w-7 animate-spin text-brand-ink" />
+                <p className="text-[12px] text-ink-muted">
                   Cargando documentos...
                 </p>
               </div>
             ) : error ? (
-              <div className="border-y border-[#E7EBF0] py-8">
+              <div className="rounded-2xl border border-line-subtle bg-surface p-5 sm:p-8">
                 <div className="flex items-start gap-3">
                   <AlertCircle
-                    className="mt-0.5 h-5 w-5 shrink-0 text-[#B53A3A]"
+                    className="mt-0.5 h-5 w-5 shrink-0 text-danger"
                     strokeWidth={1.7}
                   />
                   <div>
-                    <p className="text-[13px] font-semibold text-[#26344A]">
+                    <p className="text-[13px] font-semibold text-ink">
                       No se pudieron cargar los documentos
                     </p>
-                    <p className="mt-1 text-[12px] leading-5 text-[#718096]">
+                    <p className="mt-1 text-[12px] leading-5 text-ink-muted">
                       {error}
                     </p>
                   </div>
                 </div>
               </div>
             ) : filteredDocuments.length === 0 ? (
-              <div className="border-y border-[#E7EBF0] py-14 text-center">
+              <div className="rounded-2xl border border-dashed border-line px-6 py-14 text-center">
                 <FileText
-                  className="mx-auto mb-4 h-7 w-7 text-[#AAB3BF]"
+                  className="mx-auto mb-4 h-7 w-7 text-ink-muted"
                   strokeWidth={1.6}
                 />
-                <p className="text-[14px] font-semibold text-[#344054]">
+                <p className="text-[14px] font-semibold text-ink">
                   {documents.length
                     ? "No hay documentos que coincidan"
                     : "Todavía no tienes documentos disponibles"}
                 </p>
-                <p className="mx-auto mt-2 max-w-md text-[12px] leading-5 text-[#8792A2]">
+                <p className="mx-auto mt-2 max-w-md text-[12px] leading-5 text-ink-muted">
                   {documents.length
                     ? "Prueba con otro nombre, referencia, proyecto o tipo de documento."
                     : "Cuando Modira ponga un documento a tu disposición, aparecerá aquí."}
                 </p>
               </div>
             ) : (
-              <div className="border-y border-[#E7EBF0]">
+              <div className="overflow-hidden rounded-2xl border border-line-subtle bg-surface">
                 {filteredDocuments.map((document) => (
                   <DocumentPreview
                     key={document.id}
@@ -1124,7 +986,7 @@ export default function ClientDocuments() {
             )}
           </section>
         </div>
-      </main>
+      </div>
     </div>
   );
 }

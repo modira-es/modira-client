@@ -16,10 +16,12 @@ import ProjectsList from "@/components/ProjectsList";
 import Quotations from "@/pages/Quotations";
 import Support from "@/pages/Support";
 import ClientMaintenance from "@/pages/ClientMaintenance";
+import ClientAutomationDetail from "@/pages/ClientAutomationDetail";
 
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import { AuthProvider } from "./contexts/AuthContext";
+import SessionSecurityGate from "./components/SessionSecurityGate";
 
 function Router() {
   return (
@@ -122,6 +124,15 @@ function Router() {
         )}
       />
 
+      {/* Detalle de una automatización (Fase 3.2) */}
+      <Route path="/area-cliente/mantenimiento/automatizaciones/:id">
+        {(params) => (
+          <ClientRoute>
+            <ClientAutomationDetail id={params.id} />
+          </ClientRoute>
+        )}
+      </Route>
+
       <Route
         path="/area-cliente/mantenimiento/planes"
         component={() => (
@@ -167,10 +178,12 @@ function App() {
   return (
     <ErrorBoundary>
       <AuthProvider>
-        <ThemeProvider defaultTheme="light">
+        <ThemeProvider defaultTheme="system" switchable>
           <TooltipProvider>
             <Toaster />
-            <Router />
+            <SessionSecurityGate>
+              <Router />
+            </SessionSecurityGate>
           </TooltipProvider>
         </ThemeProvider>
       </AuthProvider>

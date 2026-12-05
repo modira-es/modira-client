@@ -1,8 +1,9 @@
 export * from "./_core/errors";
 
 // Enums equivalents
-export type Role = "user" | "owner" | "admin" | "manager" | "employee";
-export type Status = "active" | "pending" | "blocked";
+// Valores de profiles_rol_check y profiles_status_check en la BD.
+export type Role = "user" | "admin";
+export type Status = "pending_legal" | "active" | "blocked";
 export type ProjectStatus = "activo" | "pausado" | "completado";
 export type QuotationStatus = "borrador" | "pendiente" | "pagado" | "rechazado" | "caducado";
 export type StripeProductType = "one_time" | "subscription";
@@ -45,22 +46,21 @@ export interface Company {
 /**
  * Profiles
  */
+// Alineado con public.profiles (id, nombre, email, empresa, telefono,
+// rol, company_id, fecha_registro, fecha_ultimo_login, created_at,
+// updated_at, status). Se eliminan apellidos, avatar_url, puesto,
+// departamento, is_active y last_seen_at, que no existen en la BD.
 export interface Profile {
   id: string;
   companyId: string | null;
   nombre: string;
-  apellidos: string | null;
+  email: string | null;
   empresa: string | null;
   telefono: string | null;
-  avatarUrl: string | null;
-  puesto: string | null;
-  departamento: string | null;
   rol: Role;
   status: Status;
-  isActive: boolean;
   fechaRegistro: string;
   fechaUltimoLogin: string | null;
-  lastSeenAt: string | null;
   createdAt: string;
   updatedAt: string;
 }

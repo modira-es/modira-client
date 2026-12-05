@@ -1,5 +1,7 @@
+import { LEGAL_LINKS } from "@/lib/legalLinks";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { AuthLayout } from "@/components/modira/AuthLayout";
 import { Input } from "@/components/ui/input";
 import { Link, useLocation } from "wouter";
 import {
@@ -31,6 +33,7 @@ export default function Auth() {
     resetPassword,
     completeRegistrationLegalRequirements,
     getRegistrationStatus,
+    signOut,
     loading: authLoading,
   } = useAuth();
 
@@ -131,6 +134,8 @@ const [ageConfirmed, setAgeConfirmed] =
         await getRegistrationStatus();
 
       if (!statusResult.success) {
+        // Sin estado verificado no se mantiene la sesión abierta.
+        await signOut();
         setError(
           statusResult.error ||
             "No se ha podido comprobar el estado del registro."
@@ -145,6 +150,18 @@ const [ageConfirmed, setAgeConfirmed] =
         setMode("complete-legal");
         setSuccess(
           "Tu correo ha sido confirmado. Completa ahora los requisitos legales para activar tu cuenta."
+        );
+        return;
+      }
+
+      // Cuenta bloqueada (o estado desconocido): no se mantiene la
+      // sesión. La BD ya impide el acceso a datos; aquí se informa.
+      if (statusResult.status !== "active") {
+        await signOut();
+        setError(
+          statusResult.status === "blocked"
+            ? "Tu cuenta está bloqueada. Contacta con soporte si crees que es un error."
+            : "No se ha podido verificar el estado de tu cuenta."
         );
         return;
       }
@@ -409,16 +426,14 @@ setAgeConfirmed(false);
     legalAccepted.privacy;
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-white via-[#F5F7FA] to-white flex items-center justify-center p-4">
-      <Card className="w-full max-w-md border-2 border-gray-200 shadow-xl">
-        <div className="p-8">
+    <AuthLayout audience="client">
+      <div className="rounded-[10px] border border-line-subtle bg-surface">
+        <div className="p-6 sm:p-8">
 
           <div className="mb-8 text-center">
-            <h1 className="text-3xl font-bold text-[#1E3A8A] mb-2">
-              Modira
-            </h1>
+            <h1 className="m-h1 mb-1 text-ink">Área de clientes</h1>
 
-            <p className="text-gray-600">
+            <p className="text-ink-2">
               {mode === "login"
                 ? "Inicia sesión en tu cuenta"
                 : mode === "register"
@@ -430,11 +445,11 @@ setAgeConfirmed(false);
           </div>
 
           {error && (
-            <div className="mb-6 p-4 bg-red-50 border-l-4 border-red-500 rounded">
+            <div className="mb-6 p-4 bg-danger-bg border-l-4 border-danger rounded">
               <div className="flex gap-3">
-                <AlertCircle className="h-5 w-5 text-red-600 flex-shrink-0 mt-0.5" />
+                <AlertCircle className="h-5 w-5 text-danger flex-shrink-0 mt-0.5" />
 
-                <p className="text-sm text-red-700">
+                <p className="text-sm text-danger">
                   {error}
                 </p>
               </div>
@@ -442,11 +457,11 @@ setAgeConfirmed(false);
           )}
 
           {success && (
-            <div className="mb-6 p-4 bg-green-50 border-l-4 border-green-500 rounded">
+            <div className="mb-6 p-4 bg-success-bg border-l-4 border-success rounded">
               <div className="flex gap-3">
-                <CheckCircle className="h-5 w-5 text-green-600 flex-shrink-0 mt-0.5" />
+                <CheckCircle className="h-5 w-5 text-success flex-shrink-0 mt-0.5" />
 
-                <p className="text-sm text-green-700">
+                <p className="text-sm text-success">
                   {success}
                 </p>
               </div>
@@ -459,7 +474,7 @@ setAgeConfirmed(false);
               className="space-y-4"
             >
               <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-2">
+                <label className="block text-sm font-semibold text-ink-2 mb-2">
                   Correo electrónico
                 </label>
 
@@ -483,7 +498,7 @@ setAgeConfirmed(false);
               </div>
 
               <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-2">
+                <label className="block text-sm font-semibold text-ink-2 mb-2">
                   Contraseña
                 </label>
 
@@ -520,7 +535,7 @@ setAgeConfirmed(false);
                         !showPassword
                       )
                     }
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-700"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted hover:text-ink-2"
                     disabled={
                       loading ||
                       authLoading
@@ -561,7 +576,7 @@ setAgeConfirmed(false);
 
               <Button
                 type="submit"
-                className="w-full bg-[#1E3A8A] hover:bg-[#1E3A8A]/90 text-white font-semibold py-2"
+                className="w-full bg-brand hover:bg-brand-hover/90 text-on-brand font-semibold py-2"
                 disabled={
                   loading ||
                   authLoading
@@ -582,7 +597,7 @@ setAgeConfirmed(false);
                     );
                     setCaptchaToken(null);
                   }}
-                  className="text-sm text-[#1E3A8A] hover:underline"
+                  className="text-sm text-brand-ink hover:underline"
                   disabled={
                     loading ||
                     authLoading
@@ -591,7 +606,7 @@ setAgeConfirmed(false);
                   ¿Has olvidado tu contraseña?
                 </button>
 
-                <p className="text-sm text-gray-600">
+                <p className="text-sm text-ink-2">
                   ¿No tienes cuenta?{" "}
                   <button
                     type="button"
@@ -601,7 +616,7 @@ setAgeConfirmed(false);
                       setError(null);
                       setSuccess(null);
                     }}
-                    className="text-[#1E3A8A] hover:underline font-semibold"
+                    className="text-brand-ink hover:underline font-semibold"
                     disabled={
                       loading ||
                       authLoading
@@ -620,7 +635,7 @@ setAgeConfirmed(false);
               className="space-y-4"
             >
               <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-2">
+                <label className="block text-sm font-semibold text-ink-2 mb-2">
                   Nombre y apellidos
                 </label>
 
@@ -647,7 +662,7 @@ setAgeConfirmed(false);
               </div>
 
               <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-2">
+                <label className="block text-sm font-semibold text-ink-2 mb-2">
                   Empresa (opcional)
                 </label>
 
@@ -673,7 +688,7 @@ setAgeConfirmed(false);
               </div>
 
               <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-2">
+                <label className="block text-sm font-semibold text-ink-2 mb-2">
                   Correo electrónico
                 </label>
 
@@ -700,7 +715,7 @@ setAgeConfirmed(false);
               </div>
 
               <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-2">
+                <label className="block text-sm font-semibold text-ink-2 mb-2">
                   Contraseña
                 </label>
 
@@ -737,7 +752,7 @@ setAgeConfirmed(false);
                         !showPassword
                       )
                     }
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-700"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted hover:text-ink-2"
                     disabled={
                       loading ||
                       authLoading
@@ -759,7 +774,7 @@ setAgeConfirmed(false);
               </div>
 
               <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-2">
+                <label className="block text-sm font-semibold text-ink-2 mb-2">
                   Confirmar contraseña
                 </label>
 
@@ -796,7 +811,7 @@ setAgeConfirmed(false);
                         !showConfirmPassword
                       )
                     }
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-700"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted hover:text-ink-2"
                     disabled={
                       loading ||
                       authLoading
@@ -811,8 +826,8 @@ setAgeConfirmed(false);
                 </div>
               </div>
 
-              <div className="rounded-lg border border-gray-200 bg-gray-50 p-4 space-y-3">
-                <p className="text-sm font-semibold text-gray-800">
+              <div className="rounded-lg border border-line-subtle bg-surface-2 p-4 space-y-3">
+                <p className="text-sm font-semibold text-ink">
                   Información legal
                 </p>
 
@@ -836,22 +851,15 @@ setAgeConfirmed(false);
                     className="mt-1 h-4 w-4 shrink-0"
                   />
 
-                  <span className="text-sm text-gray-700">
+                  <span className="text-sm text-ink-2">
   He leído y acepto los{" "}
   <a
-    href="/terminos"
-    onClick={() => {
-      sessionStorage.setItem(
-        "modira_previous_page",
-        JSON.stringify({
-          url: window.location.href,
-          scrollY: window.scrollY,
-        })
-      );
-    }}
-    className="font-semibold text-[#1E3A8A] hover:underline"
+    href={LEGAL_LINKS.terms}
+    target="_blank"
+    rel="noopener noreferrer"
+    className="font-semibold text-brand-ink hover:underline"
   >
-    Términos y Condiciones de Uso de MODIRA
+    Términos de uso de MODIRA
   </a>
   .
 </span>
@@ -877,20 +885,13 @@ setAgeConfirmed(false);
                     className="mt-1 h-4 w-4 shrink-0"
                   />
 
-                  <span className="text-sm text-gray-700">
+                  <span className="text-sm text-ink-2">
   He leído la{" "}
   <a
-    href="/politica-privacidad"
-    onClick={() => {
-      sessionStorage.setItem(
-        "modira_previous_page",
-        JSON.stringify({
-          url: window.location.href,
-          scrollY: window.scrollY,
-        })
-      );
-    }}
-    className="font-semibold text-[#1E3A8A] hover:underline"
+    href={LEGAL_LINKS.privacy}
+    target="_blank"
+    rel="noopener noreferrer"
+    className="font-semibold text-brand-ink hover:underline"
   >
     Información de Privacidad
   </a>{" "}
@@ -908,11 +909,11 @@ setAgeConfirmed(false);
     className="mt-1 h-4 w-4 shrink-0"
   />
 
-  <span className="text-sm text-gray-700">
+  <span className="text-sm text-ink-2">
     Declaro que soy mayor de edad.
   </span>
 </label>
-                <p className="text-xs text-[#8B1E3F]">
+                <p className="text-xs text-danger">
   Los tres campos son obligatorios para registrarte.
 </p>
               </div>
@@ -940,7 +941,7 @@ setAgeConfirmed(false);
 </div>
               <Button
                 type="submit"
-                className="w-full bg-[#1E3A8A] hover:bg-[#1E3A8A]/90 text-white font-semibold py-2"
+                className="w-full bg-brand hover:bg-brand-hover/90 text-on-brand font-semibold py-2"
                 disabled={
                   loading ||
                   authLoading ||
@@ -954,7 +955,7 @@ setAgeConfirmed(false);
                   : "Registrarse"}
               </Button>
 
-              <p className="text-center text-sm text-gray-600 pt-4">
+              <p className="text-center text-sm text-ink-2 pt-4">
                 ¿Ya tienes cuenta?{" "}
                 <button
                   type="button"
@@ -964,7 +965,7 @@ setAgeConfirmed(false);
                     setError(null);
                     setSuccess(null);
                   }}
-                  className="text-[#1E3A8A] hover:underline font-semibold"
+                  className="text-brand-ink hover:underline font-semibold"
                   disabled={
                     loading ||
                     authLoading
@@ -981,11 +982,11 @@ setAgeConfirmed(false);
               onSubmit={handleCompleteLegal}
               className="space-y-4"
             >
-              <p className="text-sm text-gray-600">
+              <p className="text-sm text-ink-2">
                 Has confirmado tu correo electrónico. Para activar tu cuenta debes completar los requisitos legales.
               </p>
 
-              <div className="rounded-lg border border-gray-200 bg-gray-50 p-4 space-y-3">
+              <div className="rounded-lg border border-line-subtle bg-surface-2 p-4 space-y-3">
                 <label className="flex items-start gap-3 cursor-pointer">
                   <input
                     type="checkbox"
@@ -1006,22 +1007,15 @@ setAgeConfirmed(false);
                     className="mt-1 h-4 w-4"
                   />
 
-                  <span className="text-sm text-gray-700">
+                  <span className="text-sm text-ink-2">
   He leído y acepto los{" "}
   <a
-    href="/terminos"
-    onClick={() => {
-      sessionStorage.setItem(
-        "modira_previous_page",
-        JSON.stringify({
-          url: window.location.href,
-          scrollY: window.scrollY,
-        })
-      );
-    }}
-    className="font-semibold text-[#1E3A8A] hover:underline"
+    href={LEGAL_LINKS.terms}
+    target="_blank"
+    rel="noopener noreferrer"
+    className="font-semibold text-brand-ink hover:underline"
   >
-    Términos y Condiciones de Uso de MODIRA
+    Términos de uso de MODIRA
   </a>
   .
 </span>
@@ -1047,20 +1041,13 @@ setAgeConfirmed(false);
                     className="mt-1 h-4 w-4"
                   />
 
-                  <span className="text-sm text-gray-700">
+                  <span className="text-sm text-ink-2">
   He leído la{" "}
   <a
-    href="/politica-privacidad"
-    onClick={() => {
-      sessionStorage.setItem(
-        "modira_previous_page",
-        JSON.stringify({
-          url: window.location.href,
-          scrollY: window.scrollY,
-        })
-      );
-    }}
-    className="font-semibold text-[#1E3A8A] hover:underline"
+    href={LEGAL_LINKS.privacy}
+    target="_blank"
+    rel="noopener noreferrer"
+    className="font-semibold text-brand-ink hover:underline"
   >
     Información de Privacidad
   </a>{" "}
@@ -1071,7 +1058,7 @@ setAgeConfirmed(false);
 
               <Button
                 type="submit"
-                className="w-full bg-[#1E3A8A] hover:bg-[#1E3A8A]/90 text-white font-semibold py-2"
+                className="w-full bg-brand hover:bg-brand-hover/90 text-on-brand font-semibold py-2"
                 disabled={
                   loading ||
                   authLoading ||
@@ -1085,7 +1072,7 @@ setAgeConfirmed(false);
                   : "Completar registro"}
               </Button>
 
-              <p className="text-xs text-gray-500 text-center">
+              <p className="text-xs text-ink-muted text-center">
                 Al completar este paso se registrarán en MODIRA las versiones vigentes de los documentos legales correspondientes.
               </p>
             </form>
@@ -1097,7 +1084,7 @@ setAgeConfirmed(false);
               className="space-y-4"
             >
               <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-2">
+                <label className="block text-sm font-semibold text-ink-2 mb-2">
                   Correo electrónico
                 </label>
 
@@ -1147,7 +1134,7 @@ setAgeConfirmed(false);
 
               <Button
                 type="submit"
-                className="w-full bg-[#1E3A8A] hover:bg-[#1E3A8A]/90 text-white font-semibold py-2"
+                className="w-full bg-brand hover:bg-brand-hover/90 text-on-brand font-semibold py-2"
                 disabled={
                   loading ||
                   authLoading
@@ -1159,14 +1146,14 @@ setAgeConfirmed(false);
                   : "Enviar enlace de recuperación"}
               </Button>
 
-              <p className="text-center text-sm text-gray-600 pt-4">
+              <p className="text-center text-sm text-ink-2 pt-4">
                 <button
                   type="button"
                   onClick={() => {
                     setMode("login");
                     setCaptchaToken(null);
                   }}
-                  className="text-[#1E3A8A] hover:underline font-semibold"
+                  className="text-brand-ink hover:underline font-semibold"
                   disabled={
                     loading ||
                     authLoading
@@ -1178,7 +1165,7 @@ setAgeConfirmed(false);
             </form>
           )}
         </div>
-      </Card>
-    </div>
+      </div>
+    </AuthLayout>
   );
 }

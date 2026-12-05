@@ -13,13 +13,13 @@ export default function NotFound() {
   };
 
   return (
-    <div className="relative min-h-screen w-full overflow-hidden bg-[#071A3A] text-white flex items-center justify-center">
+    <div className="relative min-h-screen w-full overflow-hidden bg-navy text-white flex items-center justify-center">
 
       {/* ============================================================
           FONDO
           ============================================================ */}
 
-      <div className="absolute inset-0 bg-gradient-to-br from-[#071A3A] via-[#102A66] to-[#06152F]" />
+      <div className="absolute inset-0 bg-navy" />
 
       {/* Glow azul */}
       <div
@@ -30,7 +30,7 @@ export default function NotFound() {
           w-[420px]
           h-[420px]
           rounded-full
-          bg-blue-600/15
+          bg-brand/15
           blur-3xl
         "
       />
@@ -43,7 +43,7 @@ export default function NotFound() {
           w-[420px]
           h-[420px]
           rounded-full
-          bg-blue-400/10
+          bg-brand-line/10
           blur-3xl
         "
       />
@@ -73,10 +73,10 @@ export default function NotFound() {
           ============================================================ */}
 
       <div className="absolute inset-0 pointer-events-none overflow-hidden">
-        <span className="absolute top-[18%] left-[15%] h-1 w-1 rounded-full bg-blue-300/50" />
-        <span className="absolute top-[27%] right-[18%] h-1 w-1 rounded-full bg-blue-200/50" />
-        <span className="absolute bottom-[24%] left-[22%] h-1 w-1 rounded-full bg-blue-300/40" />
-        <span className="absolute bottom-[18%] right-[25%] h-1 w-1 rounded-full bg-blue-200/40" />
+        <span className="absolute top-[18%] left-[15%] h-1 w-1 rounded-full bg-brand-line/50" />
+        <span className="absolute top-[27%] right-[18%] h-1 w-1 rounded-full bg-brand-soft-2/50" />
+        <span className="absolute bottom-[24%] left-[22%] h-1 w-1 rounded-full bg-brand-line/40" />
+        <span className="absolute bottom-[18%] right-[25%] h-1 w-1 rounded-full bg-brand-soft-2/40" />
         <span className="absolute top-[42%] left-[8%] h-1 w-1 rounded-full bg-white/20" />
         <span className="absolute top-[65%] right-[10%] h-1 w-1 rounded-full bg-white/20" />
       </div>
@@ -115,8 +115,8 @@ export default function NotFound() {
                 h-1.5
                 w-1.5
                 rounded-full
-                bg-blue-400
-                shadow-[0_0_12px_rgba(96,165,250,0.8)]
+                bg-brand-line
+                shadow-none
                 transition-all
                 duration-300
                 group-hover:scale-125
@@ -137,7 +137,7 @@ export default function NotFound() {
                 absolute
                 inset-0
                 rounded-2xl
-                bg-blue-500/15
+                bg-brand/15
                 blur-xl
                 scale-125
               "
@@ -167,7 +167,7 @@ export default function NotFound() {
                   w-7
                   sm:h-8
                   sm:w-8
-                  text-blue-300
+                  text-on-navy-3
                 "
                 strokeWidth={1.7}
               />
@@ -182,10 +182,10 @@ export default function NotFound() {
         <div className="mb-1">
           <span
             className="
-              bg-gradient-to-r
-              from-white
-              via-blue-100
-              to-blue-300
+             
+              from-surface
+              via-brand-soft
+              to-brand-line
               bg-clip-text
               text-transparent
               text-[clamp(4.5rem,14vw,7rem)]
@@ -210,7 +210,7 @@ export default function NotFound() {
             DESCRIPCIÓN
             ======================================================== */}
 
-        <p className="mx-auto max-w-lg text-sm sm:text-base leading-relaxed text-blue-100/65 mb-7">
+        <p className="mx-auto max-w-lg text-sm sm:text-base leading-relaxed text-on-navy-2/65 mb-7">
           Parece que has llegado a un lugar que no podemos encontrar.
           <br className="hidden sm:block" />
           Puede que la página haya sido movida, eliminada o que la dirección
@@ -235,20 +235,20 @@ export default function NotFound() {
               justify-center
               gap-2
               rounded-xl
-              bg-blue-600
+              bg-brand
               px-5
               py-2.5
               text-sm
               font-semibold
               text-white
               shadow-lg
-              shadow-blue-950/30
+             
               transition-all
               duration-300
-              hover:bg-blue-500
+              hover:bg-brand-hover
               hover:-translate-y-0.5
               hover:shadow-xl
-              hover:shadow-blue-900/30
+             
               active:translate-y-0
             "
           >
@@ -311,13 +311,13 @@ export default function NotFound() {
             SEPARADOR
             ======================================================== */}
 
-        <div className="mx-auto mt-9 mb-4 h-px w-20 bg-gradient-to-r from-transparent via-blue-300/20 to-transparent" />
+        <div className="mx-auto mt-9 mb-4 h-px w-20 from-transparent" />
 
         {/* ========================================================
             FOOTER
             ======================================================== */}
 
-        <p className="text-[11px] text-blue-100/35">
+        <p className="text-xs text-on-navy-2/35">
           © {new Date().getFullYear()} Modira · Soluciones digitales
         </p>
 

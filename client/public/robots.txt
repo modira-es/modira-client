@@ -1,9 +1,3 @@
+# Portal privado de Modira: no indexar.
 User-agent: *
-Allow: /
-Disallow: /area-cliente
-Disallow: /404
-
-Sitemap: https://modira.es/sitemap.xml
-
-# Crawl delay (optional, in seconds)
-Crawl-delay: 1
+Disallow: /

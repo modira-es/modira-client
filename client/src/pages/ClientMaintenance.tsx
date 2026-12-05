@@ -1,3 +1,5 @@
+import { StatCard } from "@/components/modira/PageKit";
+import { ScrollableList } from "@/components/modira/ScrollableList";
 import {
   useCallback,
   useEffect,
@@ -10,6 +12,10 @@ import { useLocation } from "wouter";
 import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
 import ClientFloatingActions from "@/components/ClientFloatingActions";
+import ServiceFollowUp from "@/components/maintenance/ServiceFollowUp";
+import ClientHostingCard from "@/components/maintenance/ClientHostingCard";
+import { MaintenanceLegalConsent, maintenanceLegalPayload } from "@/components/maintenance/MaintenanceLegalConsent";
+import { contractRenewalInfo, useServiceOverview } from "@/components/maintenance/serviceOverview";
 import { Input } from "@/components/ui/input";
 import {
   AlertCircle,
@@ -33,6 +39,7 @@ import {
   UserRound,
   Wrench,
   X,
+  ExternalLink,
 } from "lucide-react";
 
 /* ============================================================================
@@ -371,6 +378,23 @@ const formatDate = (value?: string | null) =>
 const formatCompactDate = (value?: string | null) =>
   value ? compactDateFormatter.format(new Date(value)) : "—";
 
+/**
+ * Preaviso de cancelación (maintenance-stripe: 7 días naturales antes de la
+ * renovación). Explica antes de confirmar cuándo termina el servicio.
+ */
+const cancellationNotice = (periodEnd?: string | null): string | null => {
+  if (!periodEnd) return null;
+  const end = new Date(periodEnd);
+  if (Number.isNaN(end.getTime())) return null;
+  const cutoff = end.getTime() - 7 * 24 * 60 * 60 * 1000;
+  if (Date.now() <= cutoff) {
+    return `Cancelas con al menos 7 días de preaviso: no se cobrará la próxima renovación y el servicio terminará el ${formatDate(periodEnd)}.`;
+  }
+  const next = new Date(end);
+  next.setUTCMonth(next.getUTCMonth() + 1);
+  return `Faltan menos de 7 días para la renovación del ${formatDate(periodEnd)}: esa renovación se cobrará y el servicio terminará el ${formatDate(next.toISOString())}.`;
+};
+
 const getMonthKey = (value?: string | null) => {
   if (!value) return null;
   const date = new Date(value);
@@ -456,15 +480,15 @@ const contractStatusLabel = (status: string | null | undefined) => {
 const statusPill = (status: string) => {
   const value = normalize(status);
   if (["activo", "pagada", "accepted"].includes(value)) {
-    return "border-[#CDE8D8] bg-[#ECF8F1] text-[#247A49]";
+    return "border-success-line bg-success-bg text-success";
   }
   if (["pausado", "pendiente", "quoted", "submitted", "in_review", "clarification_requested"].includes(value)) {
-    return "border-[#DDD7E5] bg-[#F3F0F6] text-[#4B3E57]";
+    return "border-line bg-surface-3 text-ink";
   }
   if (["impagada", "rejected", "expired", "anulada"].includes(value)) {
-    return "border-[#E0E5EA] bg-[#F4F6F8] text-[#667386]";
+    return "border-line-subtle bg-surface-3 text-ink-2";
   }
-  return "border-[#E0E5EA] bg-[#F7F9FB] text-[#667386]";
+  return "border-line-subtle bg-surface-2 text-ink-2";
 };
 
 const SectionTitle = ({
@@ -479,11 +503,11 @@ const SectionTitle = ({
   <div className="mb-5 flex items-end justify-between gap-4">
     <div className="min-w-0">
       {eyebrow && (
-        <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#7C8797]">
+        <p className="mb-1 m-mono text-ink-muted">
           {eyebrow}
         </p>
       )}
-      <h2 className="text-xl font-semibold tracking-tight text-[#182A45] sm:text-2xl">
+      <h2 className="m-h2 text-ink sm:text-[22px]">
         {title}
       </h2>
     </div>
@@ -495,173 +519,21 @@ const SectionTitle = ({
    SIDEBAR — MISMA ESTRUCTURA VISUAL QUE PRESUPUESTOS
    ========================================================================== */
 
-const ClientAreaSidebar = ({
-  isOpen,
-  onToggle,
-  location,
-  onNavigate,
-  onLogout,
-}: {
+/*
+ * La navegación del área de cliente vive ahora en el armazón compartido
+ * (components/ClientShell.tsx, montado por ClientRoute) como barra
+ * superior. Este componente se mantiene como no-op para no alterar el
+ * resto de la página; los destinos (incluidos #perfil y #ayuda) siguen
+ * disponibles desde la barra superior y el menú de cuenta.
+ */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+const ClientAreaSidebar = (_props: {
   isOpen: boolean;
   onToggle: () => void;
   location: string;
   onNavigate: (path: string) => void;
   onLogout: () => void;
-}) => {
-  const navigationItems = [
-    { label: "Inicio", path: "/area-cliente", icon: Home },
-    { label: "Mi perfil", path: "#perfil", icon: UserRound },
-    {
-      label: "Mis proyectos",
-      path: "/area-cliente/proyectos",
-      icon: BriefcaseBusiness,
-    },
-    {
-      label: "Mantenimiento",
-      path: "/area-cliente/mantenimiento",
-      icon: Wrench,
-    },
-    {
-      label: "Presupuestos",
-      path: "/area-cliente/presupuestos",
-      icon: FileText,
-    },
-    {
-      label: "Facturación",
-      path: "/area-cliente/facturacion",
-      icon: Receipt,
-    },
-    {
-      label: "Documentos",
-      path: "/area-cliente/documentos",
-      icon: FileText,
-    },
-    {
-      label: "Soporte técnico",
-      path: "/area-cliente/soporte",
-      icon: Wrench,
-    },
-    { label: "Ayuda", path: "#ayuda", icon: CircleHelp },
-  ];
-
-  const isActive = (path: string) => {
-    if (path.startsWith("#")) return false;
-    if (path === "/area-cliente") return location === "/area-cliente";
-    return location.startsWith(path);
-  };
-
-  return (
-    <>
-      {isOpen && (
-        <button
-          type="button"
-          aria-label="Cerrar menú"
-          onClick={onToggle}
-          className="fixed inset-0 z-40 bg-[#102A66]/5 lg:hidden"
-        />
-      )}
-
-      <aside
-        className={[
-          "fixed left-0 top-0 z-50 flex h-screen flex-col border-r border-[#E3E8EE] bg-white transition-[width] duration-200 ease-out",
-          isOpen ? "w-[236px]" : "w-[62px]",
-        ].join(" ")}
-      >
-        <div className="flex h-[72px] shrink-0 items-center border-b border-[#E8ECF2] px-3">
-          {isOpen ? (
-            <>
-              <div className="flex min-w-0 flex-1 items-center px-2">
-                <span className="modira-font text-lg tracking-wide text-[#26344A]">
-                  MODIRA
-                </span>
-              </div>
-
-              <button
-                type="button"
-                onClick={onToggle}
-                aria-label="Cerrar menú"
-                title="Cerrar menú"
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[#718096] transition-colors hover:bg-[#F2F5F9] hover:text-[#173B8F]"
-              >
-                <X className="h-4 w-4" strokeWidth={1.8} />
-              </button>
-            </>
-          ) : (
-            <button
-              type="button"
-              onClick={onToggle}
-              aria-label="Abrir menú"
-              title="Abrir menú"
-              className="flex h-8 w-full items-center justify-center rounded-md text-[#718096] transition-colors hover:bg-[#F2F5F9] hover:text-[#173B8F]"
-            >
-              <Menu className="h-5 w-5" strokeWidth={1.8} />
-            </button>
-          )}
-        </div>
-
-        <nav className="flex-1 overflow-y-auto px-2 py-4">
-          <div className="space-y-1">
-            {navigationItems.map((item) => {
-              const Icon = item.icon;
-              const active = isActive(item.path);
-
-              return (
-                <button
-                  key={item.label}
-                  type="button"
-                  onClick={() => onNavigate(item.path)}
-                  title={!isOpen ? item.label : undefined}
-                  className={[
-                    "group flex w-full items-center rounded-md text-left transition-colors duration-150",
-                    isOpen
-                      ? "gap-3 px-3 py-2.5"
-                      : "justify-center px-2 py-2.5",
-                    active
-                      ? "bg-[#173B8F] text-white"
-                      : "text-[#647187] hover:bg-[#F3F5F8] hover:text-[#173B8F]",
-                  ].join(" ")}
-                >
-                  <Icon
-                    className="h-[17px] w-[17px] shrink-0"
-                    strokeWidth={1.75}
-                  />
-
-                  {isOpen && (
-                    <span className="truncate text-[12px] font-medium">
-                      {item.label}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </nav>
-
-        <div className="shrink-0 border-t border-[#E8ECF2] p-2">
-          <button
-            type="button"
-            onClick={onLogout}
-            title={!isOpen ? "Cerrar sesión" : undefined}
-            className={[
-              "flex w-full items-center rounded-md text-[#718096] transition-colors duration-150 hover:bg-[#F3F5F8] hover:text-[#173B8F]",
-              isOpen
-                ? "gap-3 px-3 py-2.5"
-                : "justify-center px-2 py-2.5",
-            ].join(" ")}
-          >
-            <LogOut
-              className="h-[17px] w-[17px] shrink-0"
-              strokeWidth={1.75}
-            />
-            {isOpen && (
-              <span className="text-[12px] font-medium">Cerrar sesión</span>
-            )}
-          </button>
-        </div>
-      </aside>
-    </>
-  );
-};
+}) => null;
 
 /* ============================================================================
    COMPONENTES VISUALES
@@ -670,50 +542,41 @@ const ClientAreaSidebar = ({
 const StatCell = ({
   label,
   value,
+  format,
   detail,
-  icon: Icon,
-  active,
+  icon,
+  lead,
   onClick,
 }: {
   label: string;
   value: string | number;
+  format?: (value: number) => string;
   detail: string;
   icon: any;
   active?: boolean;
+  lead?: boolean;
   onClick?: () => void;
-}) => {
-  const content = (
-    <div className="flex h-full items-start justify-between gap-3">
-      <div className="min-w-0">
-        <p className={["text-[10px] font-semibold uppercase tracking-[0.13em]", active ? "text-white/75" : "text-[#8A95A4]"].join(" ")}>{label}</p>
-        <p className={["mt-2 text-2xl font-semibold tracking-tight", active ? "text-white" : "text-[#1E2D43]"].join(" ")}>{value}</p>
-        <p className={["mt-0.5 truncate text-xs", active ? "text-white/80" : "text-[#8A95A4]"].join(" ")}>{detail}</p>
-      </div>
-      <Icon className={["mt-0.5 h-4 w-4 shrink-0", active ? "text-white/80" : "text-[#A1AAB7]"].join(" ")} strokeWidth={1.7} />
-    </div>
-  );
-
-  const className = [
-    "min-h-[116px] px-5 py-5 sm:px-7",
-    active ? "bg-[#173B8F] text-white" : "bg-white/50 text-[#1E2D43]",
-    onClick ? "w-full text-left cursor-pointer hover:bg-[#F7F9FB] focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#173B8F]" : "",
-  ].join(" ");
-
-  if (onClick) {
-    return (
-      <button type="button" onClick={onClick} className={className}>
-        {content}
-      </button>
-    );
-  }
-
-  return <div className={className}>{content}</div>;
-};
+}) => (
+  <StatCard
+    item={{
+      label,
+      value: typeof value === "number" ? value : undefined,
+      display: typeof value === "number" ? undefined : value,
+      format,
+      detail,
+      icon,
+      lead,
+      onClick,
+    }}
+  />
+);
 
 const InfoRow = ({ label, value }: { label: string; value: ReactNode }) => (
-  <div className="flex flex-col gap-1 border-b border-[#E9EDF2] py-3.5 last:border-b-0 sm:flex-row sm:items-start sm:justify-between sm:gap-12">
-    <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A95A5]">{label}</span>
-    <span className="text-right text-[13px] font-medium leading-5 text-[#344054]">{value || "—"}</span>
+  <div className="@container border-b border-line-subtle last:border-b-0">
+    <div className="flex flex-col gap-1 py-3.5 @[340px]:flex-row @[340px]:items-start @[340px]:justify-between @[340px]:gap-6">
+      <span className="m-mono text-ink-muted">{label}</span>
+      <span className="text-[13px] font-medium leading-5 text-ink @[340px]:text-right">{value || "—"}</span>
+    </div>
   </div>
 );
 
@@ -728,11 +591,11 @@ const DetailBox = ({
   children: ReactNode;
   action?: ReactNode;
 }) => (
-  <section className="border border-[#E3E8EE] bg-white">
-    <div className="flex items-center justify-between gap-4 border-b border-[#E8ECF1] px-5 py-4 sm:px-6">
+  <section className="rounded-2xl border border-line-subtle bg-surface">
+    <div className="flex items-center justify-between gap-4 border-b border-line-subtle px-5 py-4 sm:px-6">
       <div className="flex min-w-0 items-center gap-2.5">
-        {Icon && <Icon className="h-4 w-4 shrink-0 text-[#173B8F]" strokeWidth={1.8} />}
-        <h3 className="text-[13px] font-semibold text-[#26344A]">{title}</h3>
+        {Icon && <Icon className="h-4 w-4 shrink-0 text-brand-ink" strokeWidth={1.8} />}
+        <h3 className="text-[13px] font-semibold text-ink">{title}</h3>
       </div>
       {action}
     </div>
@@ -740,22 +603,75 @@ const DetailBox = ({
   </section>
 );
 
+/** Abre un documento del bucket privado con un enlace firmado de 5 minutos. */
+const openMaintenanceDocument = (path: string) => {
+  void supabase.storage
+    .from("maintenance-invoices")
+    .createSignedUrl(path, 60 * 5)
+    .then(({ data, error }) => {
+      if (error) throw error;
+      if (data?.signedUrl) window.open(data.signedUrl, "_blank", "noopener,noreferrer");
+    })
+    .catch((error) => {
+      toast.error(error?.message || "No se pudo abrir el documento.");
+    });
+};
+
+/**
+ * Filas de documento con el mismo formato que «Mis documentos»: icono redondo,
+ * título, metadatos y acción a la derecha. Más de 4 se desplazan con aviso.
+ */
+const MaintenanceDocumentList = ({
+  label,
+  items,
+}: {
+  label: string;
+  items: { key: string; title: string; meta: Array<string | null>; path: string }[];
+}) => (
+  <div className="-mx-5 sm:-mx-6">
+    <ScrollableList total={items.length} visible={4} label={label} listClassName="divide-y divide-line-subtle">
+      {items.map((item) => (
+        <div key={item.key} className="flex items-center gap-3 px-5 py-4 transition-colors hover:bg-surface-2 sm:gap-4 sm:px-6">
+          <div aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-surface-3 text-brand-ink">
+            <FileText className="h-4 w-4" strokeWidth={1.7} />
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-[14px] font-semibold text-ink">{item.title}</p>
+            <p className="mt-0.5 text-[12px] leading-5 text-ink-muted">{item.meta.filter(Boolean).join(" · ")}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => openMaintenanceDocument(item.path)}
+            aria-label={`Ver ${item.title}`}
+            title="Ver documento"
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center gap-2 rounded-full border border-line-subtle bg-surface text-[12px] font-semibold text-brand-ink transition-colors hover:border-brand hover:bg-surface-2 sm:w-auto sm:px-4"
+          >
+            <ExternalLink className="h-4 w-4" strokeWidth={1.7} aria-hidden="true" />
+            <span className="hidden sm:inline">Ver</span>
+          </button>
+        </div>
+      ))}
+    </ScrollableList>
+    <div className="h-2" aria-hidden="true" />
+  </div>
+);
+
 const EmptyState = ({ title, text, icon: Icon = Wrench }: { title: string; text: string; icon?: any }) => (
-  <div className="border-y border-[#E7EBF0] py-12 text-center">
-    <Icon className="mx-auto mb-4 h-7 w-7 text-[#AAB3BF]" strokeWidth={1.6} />
-    <p className="text-[14px] font-semibold text-[#344054]">{title}</p>
-    <p className="mx-auto mt-2 max-w-md text-[12px] leading-5 text-[#8792A2]">{text}</p>
+  <div className="rounded-2xl border border-dashed border-line px-6 py-12 text-center">
+    <Icon className="mx-auto mb-4 h-7 w-7 text-ink-muted" strokeWidth={1.6} />
+    <p className="text-[14px] font-semibold text-ink">{title}</p>
+    <p className="mx-auto mt-2 max-w-md text-[12px] leading-5 text-ink-muted">{text}</p>
   </div>
 );
 
 const ErrorState = ({ error, onRetry }: { error: string; onRetry: () => void }) => (
-  <div className="border-y border-[#E7EBF0] py-8">
+  <div className="rounded-2xl border border-line-subtle bg-surface p-5 sm:p-8">
     <div className="flex items-start gap-3">
-      <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-[#B53A3A]" strokeWidth={1.7} />
+      <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-danger" strokeWidth={1.7} />
       <div className="min-w-0">
-        <p className="text-[13px] font-semibold text-[#26344A]">No se pudo cargar el mantenimiento</p>
-        <p className="mt-1 text-[12px] leading-5 text-[#718096]">{error}</p>
-        <button type="button" onClick={onRetry} className="mt-4 inline-flex items-center gap-2 rounded-lg border border-[#DCE2E9] px-3.5 py-2 text-[12px] font-semibold text-[#173B8F] hover:bg-[#F7F9FB]">
+        <p className="text-[13px] font-semibold text-ink">No se pudo cargar el mantenimiento</p>
+        <p className="mt-1 text-[12px] leading-5 text-ink-muted">{error}</p>
+        <button type="button" onClick={onRetry} className="mt-4 inline-flex items-center gap-2 rounded-lg border border-line-subtle px-3.5 py-2 text-[12px] font-semibold text-brand-ink hover:bg-surface-2">
           <RefreshCw className="h-3.5 w-3.5" /> Reintentar
         </button>
       </div>
@@ -843,6 +759,7 @@ const CustomProposalPage = ({
   const [customProjectId, setCustomProjectId] = useState<string | null>(null);
   const [acceptGeneralConditions, setAcceptGeneralConditions] = useState(false);
 const [acceptSpecificConditions, setAcceptSpecificConditions] = useState(false);
+const [acceptDpa, setAcceptDpa] = useState(false);
 
   useEffect(() => {
     if (!proposal) return;
@@ -974,6 +891,7 @@ const { data, error } = await supabase.rpc(
   );
   setAcceptGeneralConditions(false);
   setAcceptSpecificConditions(false);
+  setAcceptDpa(false);
   setCustomProjectPickerOpen(true);
   return;
 }
@@ -987,9 +905,9 @@ const { data, error } = await supabase.rpc(
       toast.error("El proyecto seleccionado ya tiene un mantenimiento activo.");
       return;
     }
-if (!acceptGeneralConditions || !acceptSpecificConditions) {
+if (!acceptGeneralConditions || !acceptSpecificConditions || !acceptDpa) {
   toast.error(
-    "Debes aceptar las condiciones generales y particulares del mantenimiento."
+    "Debes aceptar las condiciones generales, las particulares y el acuerdo de encargo del tratamiento."
   );
   return;
 }
@@ -1002,6 +920,7 @@ if (!acceptGeneralConditions || !acceptSpecificConditions) {
           project_id: projectId,
           accept_general_conditions: acceptGeneralConditions,
           accept_specific_conditions: acceptSpecificConditions,
+  ...maintenanceLegalPayload(acceptDpa),
           success_url: `${window.location.origin}/area-cliente/mantenimiento?checkout=success&custom_proposal=${proposal.id}`,
           cancel_url: `${window.location.origin}/area-cliente/mantenimiento/personalizado?checkout=cancelled&custom_proposal=${proposal.id}`,
         },
@@ -1020,7 +939,7 @@ if (!acceptGeneralConditions || !acceptSpecificConditions) {
     const value = form[key] ?? "";
     return (
       <label className="block">
-        <span className="mb-2 block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#7C8797]">
+        <span className="mb-2 block m-mono text-ink-muted">
           {label}{options?.required ? " *" : ""}
         </span>
         {options?.textarea ? (
@@ -1029,7 +948,7 @@ if (!acceptGeneralConditions || !acceptSpecificConditions) {
             onChange={(e) => setField(key, e.target.value)}
             disabled={!editable}
             placeholder={placeholder}
-            className="min-h-[110px] w-full resize-y rounded-none border border-[#DCE2E9] bg-[#FBFCFE] px-3.5 py-3 text-[13px] text-[#344054] outline-none transition focus:border-[#173B8F] focus:ring-1 focus:ring-[#173B8F] disabled:cursor-not-allowed disabled:bg-[#F6F8FA]"
+            className="min-h-[110px] w-full resize-y rounded-none border border-line-subtle bg-surface-2 px-3.5 py-3 text-[13px] text-ink outline-none transition focus:border-brand focus:ring-1 focus:ring-brand disabled:cursor-not-allowed disabled:bg-surface-2"
           />
         ) : (
           <Input
@@ -1037,7 +956,7 @@ if (!acceptGeneralConditions || !acceptSpecificConditions) {
             onChange={(e) => setField(key, e.target.value)}
             disabled={!editable}
             placeholder={placeholder}
-            className="h-11 rounded-none border-[#DCE2E9] bg-[#FBFCFE] text-[13px] disabled:bg-[#F6F8FA]"
+            className="h-11 rounded-none border-line-subtle bg-surface-2 text-[13px] disabled:bg-surface-2"
           />
         )}
       </label>
@@ -1045,7 +964,7 @@ if (!acceptGeneralConditions || !acceptSpecificConditions) {
   };
 
   return (
-    <div className="min-h-screen bg-[#FBFCFE] text-[#26344A]">
+    <div className="min-h-screen bg-canvas text-ink">
       <ClientAreaSidebar
         isOpen={sidebarOpen}
         onToggle={onToggleSidebar}
@@ -1054,76 +973,76 @@ if (!acceptGeneralConditions || !acceptSpecificConditions) {
         onLogout={onLogout}
       />
 
-      <main
+      <div
         className={[
-          sidebarOpen ? "ml-[62px] lg:ml-[236px]" : "ml-[62px]",
+          "",
           "[scrollbar-gutter:stable]",
         ].join(" ")}
       >
-        <ClientFloatingActions />
+        {/* Calendario y notificaciones: ahora en la barra superior (ClientShell) */}
 
-        <div className="mx-auto max-w-[1380px] px-5 pb-20 pt-10 sm:px-8 lg:px-12">
-          <section className="mb-8 border-b border-[#E6EAF0] pb-8">
+        <div className="m-page mx-auto w-full max-w-[1320px] px-4 pb-10 pt-6 sm:px-6 sm:pt-8 lg:px-10 lg:pb-16 lg:pt-10">
+          <section className="mb-6 sm:mb-8">
             <button
               type="button"
               onClick={() => onNavigate("/area-cliente/mantenimiento")}
-              className="mb-5 inline-flex items-center gap-1.5 text-[11px] font-medium text-[#718096] transition-colors hover:text-[#173B8F]"
+              className="mb-5 inline-flex items-center gap-1.5 text-xs font-medium text-ink-muted transition-colors hover:text-brand-ink"
             >
               <ArrowRight className="h-3.5 w-3.5 rotate-180" />
               Volver a mantenimiento
             </button>
-            <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#7C8797]">
+            <p className="mb-1 m-mono text-ink-muted">
               Área de Cliente
             </p>
-            <h1 className="text-2xl font-semibold tracking-tight text-[#182A45] sm:text-3xl">
+            <h1 className="m-page-title">
               Solución de mantenimiento personalizada
             </h1>
-            <p className="mt-1.5 max-w-3xl text-sm leading-6 text-[#718096]">
+            <p className="mt-1.5 max-w-3xl text-sm leading-6 text-ink-muted">
               Cuéntanos qué necesitas mantener, qué sistemas intervienen y el nivel de soporte que buscas. Modira revisará la solicitud y, si procede, te devolverá una propuesta económica y de servicio.
             </p>
           </section>
 
           {proposal && (
-            <div className="mb-7 flex flex-wrap items-center justify-between gap-3 border-y border-[#E5E9EF] py-4">
+            <div className="mb-7 flex flex-wrap items-center justify-between gap-3 border-y border-line-subtle py-4">
               <div className="flex items-center gap-3">
-                <span className={["rounded-full border px-2.5 py-1 text-[10px] font-semibold", statusPill(proposal.status)].join(" ")}>{proposalStatusLabel(proposal.status)}</span>
-                <span className="text-[11px] text-[#8A95A5]">Creada {formatCompactDate(proposal.created_at)}</span>
+                <span className={["rounded-full border px-2.5 py-1 text-xs font-semibold", statusPill(proposal.status)].join(" ")}>{proposalStatusLabel(proposal.status)}</span>
+                <span className="text-xs text-ink-muted">Creada {formatCompactDate(proposal.created_at)}</span>
               </div>
-              {proposal.submitted_at && <span className="text-[11px] text-[#8A95A5]">Enviada {formatCompactDate(proposal.submitted_at)}</span>}
+              {proposal.submitted_at && <span className="text-xs text-ink-muted">Enviada {formatCompactDate(proposal.submitted_at)}</span>}
             </div>
           )}
 
           {proposal?.status === "quoted" && (
-            <section className="mb-8 overflow-hidden border border-[#DDD7E5] bg-[#F8F5FA]">
-              <div className="border-b border-[#E5DFE9] px-5 py-5 sm:px-7">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#7C6D88]">Propuesta de Modira</p>
+            <section className="mb-8 overflow-hidden border border-line bg-surface-2">
+              <div className="border-b border-line-subtle px-5 py-5 sm:px-7">
+                <p className="m-mono text-ink-2">Propuesta de Modira</p>
                 <div className="mt-2 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
                   <div>
-                    <h2 className="text-xl font-semibold text-[#332A3B]">Tu mantenimiento personalizado está listo</h2>
-                    <p className="mt-1 text-[13px] leading-5 text-[#756A7D]">Revisa todas las condiciones antes de aceptar y continuar con la contratación.</p>
+                    <h2 className="text-xl font-semibold text-ink">Tu mantenimiento personalizado está listo</h2>
+                    <p className="mt-1 text-[13px] leading-5 text-ink-2">Revisa todas las condiciones antes de aceptar y continuar con la contratación.</p>
                   </div>
                   <div className="text-left sm:text-right">
-                    <p className="text-[10px] font-semibold uppercase tracking-[0.13em] text-[#8A7C94]">Cuota mensual</p>
-                    <p className="mt-1 text-3xl font-semibold tracking-tight text-[#332A3B]">{formatCurrency(proposal.quoted_monthly_price, proposal.quoted_currency)}</p>
+                    <p className="m-mono text-ink-muted">Cuota mensual</p>
+                    <p className="mt-1 text-3xl font-semibold tracking-tight text-ink">{formatCurrency(proposal.quoted_monthly_price, proposal.quoted_currency)}</p>
                   </div>
                 </div>
               </div>
-              <div className="grid gap-0 border-b border-[#E5DFE9] sm:grid-cols-2">
-                <div className="border-b border-[#E5DFE9] px-5 py-4 sm:border-b-0 sm:border-r sm:px-7"><InfoRow label="Horas mensuales" value={proposal.quoted_hours_monthly ? `${proposal.quoted_hours_monthly} h/mes` : "A medida"} /></div>
+              <div className="grid gap-0 border-b border-line-subtle sm:grid-cols-2">
+                <div className="border-b border-line-subtle px-5 py-4 sm:border-b-0 sm:border-r sm:px-7"><InfoRow label="Horas mensuales" value={proposal.quoted_hours_monthly ? `${proposal.quoted_hours_monthly} h/mes` : "A medida"} /></div>
                 <div className="px-5 py-4 sm:px-7"><InfoRow label="Alcance" value={proposal.quoted_scope_level || "A medida"} /><InfoRow label="Nivel de servicio" value={proposal.quoted_service_level || "A medida"} /></div>
               </div>
               <div className="grid gap-5 px-5 py-5 sm:grid-cols-2 sm:px-7">
                 <div>
-                  <p className="text-[10px] font-semibold uppercase tracking-[0.13em] text-[#8A7C94]">Descripción</p>
-                  <p className="mt-2 whitespace-pre-wrap text-[13px] leading-6 text-[#4C4054]">{proposal.quoted_description || "Sin descripción adicional."}</p>
+                  <p className="m-mono text-ink-muted">Descripción</p>
+                  <p className="mt-2 whitespace-pre-wrap text-[13px] leading-6 text-ink">{proposal.quoted_description || "Sin descripción adicional."}</p>
                 </div>
                 <div>
-                  <p className="text-[10px] font-semibold uppercase tracking-[0.13em] text-[#8A7C94]">Condiciones</p>
-                  <p className="mt-2 whitespace-pre-wrap text-[13px] leading-6 text-[#4C4054]">{proposal.quoted_terms || "Sin condiciones adicionales."}</p>
+                  <p className="m-mono text-ink-muted">Condiciones</p>
+                  <p className="mt-2 whitespace-pre-wrap text-[13px] leading-6 text-ink">{proposal.quoted_terms || "Sin condiciones adicionales."}</p>
                 </div>
               </div>
-             <div className="flex flex-col gap-3 border-t border-[#E5DFE9] px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-7">
-  <div className="text-[11px] leading-5 text-[#756A7D]">
+             <div className="flex flex-col gap-3 border-t border-line-subtle px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-7">
+  <div className="text-xs leading-5 text-ink-2">
     {proposal.quoted_valid_until ? <>Propuesta válida hasta <strong>{formatDate(proposal.quoted_valid_until)}</strong>.</> : "Propuesta sin fecha de caducidad indicada."}
   </div>
 </div>
@@ -1131,30 +1050,30 @@ if (!acceptGeneralConditions || !acceptSpecificConditions) {
           )}
 
           {proposal?.status === "clarification_requested" && (
-            <section className="mb-8 overflow-hidden border border-[#DDD7E5] bg-[#F8F5FA]">
-              <div className="border-b border-[#E5DFE9] px-5 py-5 sm:px-7">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#7C6D88]">Respuesta de Modira</p>
-                <h2 className="mt-2 text-xl font-semibold text-[#332A3B]">Necesitamos información adicional</h2>
-                <p className="mt-1 text-[13px] leading-5 text-[#756A7D]">
+            <section className="mb-8 overflow-hidden border border-line bg-surface-2">
+              <div className="border-b border-line-subtle px-5 py-5 sm:px-7">
+                <p className="m-mono text-ink-2">Respuesta de Modira</p>
+                <h2 className="mt-2 text-xl font-semibold text-ink">Necesitamos información adicional</h2>
+                <p className="mt-1 text-[13px] leading-5 text-ink-2">
                   Modira ha revisado tu solicitud y necesita que aportes la información indicada antes de poder preparar la propuesta.
                 </p>
               </div>
               <div className="px-5 py-5 sm:px-7">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.13em] text-[#8A7C94]">Solicitud de información</p>
-                <p className="mt-2 whitespace-pre-wrap text-[13px] leading-6 text-[#4C4054]">
+                <p className="m-mono text-ink-muted">Solicitud de información</p>
+                <p className="mt-2 whitespace-pre-wrap text-[13px] leading-6 text-ink">
                   {proposal.clarification_message || "Modira ha solicitado información adicional sobre tu solicitud."}
                 </p>
                 <label className="mt-5 block">
-                  <span className="mb-2 block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#7C8797]">Tu respuesta</span>
+                  <span className="mb-2 block m-mono text-ink-muted">Tu respuesta</span>
                   <textarea
                     value={clarificationResponse}
                     onChange={(e) => onClarificationResponseChange(e.target.value)}
-                    className="min-h-[150px] w-full resize-y border border-[#DCE2E9] bg-white px-3.5 py-3 text-[13px] text-[#344054] outline-none focus:border-[#173B8F] focus:ring-1 focus:ring-[#173B8F]"
+                    className="min-h-[150px] w-full resize-y border border-line-subtle bg-surface px-3.5 py-3 text-[13px] text-ink outline-none focus:border-brand focus:ring-1 focus:ring-brand"
                     placeholder="Escribe aquí la información adicional que quieres enviar a Modira."
                   />
                 </label>
                 <div className="mt-5 flex justify-end">
-                  <button type="button" onClick={() => void onSubmitClarificationResponse()} disabled={clarificationSaving} className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-[#173B8F] px-5 text-[12px] font-semibold text-white hover:bg-[#102F78] disabled:cursor-not-allowed disabled:opacity-60">
+                  <button type="button" onClick={() => void onSubmitClarificationResponse()} disabled={clarificationSaving} className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-brand px-5 text-[12px] font-semibold text-on-brand hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-60">
                     {clarificationSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />}
                     Enviar información a Modira
                   </button>
@@ -1171,7 +1090,7 @@ if (!acceptGeneralConditions || !acceptSpecificConditions) {
          
 
           {proposal?.status === "rejected" && (
-            <div className="mb-8 flex items-start gap-3 rounded-xl border border-[#E0E5EA] bg-[#F4F6F8] p-4 text-[#667386]">
+            <div className="mb-8 flex items-start gap-3 rounded-xl border border-line-subtle bg-surface-3 p-4 text-ink-2">
               <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" />
               <div><p className="text-[13px] font-semibold">La propuesta ha sido rechazada</p><p className="mt-1 text-[12px] leading-5">{proposal.rejection_reason || "Modira ha indicado que esta propuesta no puede formalizarse en las condiciones solicitadas."}</p></div>
             </div>
@@ -1219,13 +1138,13 @@ if (!acceptGeneralConditions || !acceptSpecificConditions) {
                     {field("sla_solicitado", "SLA solicitado", "Compromisos de servicio deseados.", { textarea: true })}
                     {field("nivel_criticidad", "Nivel de criticidad", "Describe el nivel de criticidad.")}
                     {field("impacto_incidencia", "Impacto de una incidencia", "Qué consecuencias tendría una incidencia.", { textarea: true })}
-                    <label className="flex items-center gap-3 border-b border-[#E9EDF2] py-4">
-                      <input type="checkbox" checked={Boolean(form.soporte_fuera_horario)} onChange={(e) => setField("soporte_fuera_horario", e.target.checked)} className="h-4 w-4 rounded border-[#C8D0DA] text-[#173B8F]" />
-                      <span className="text-[13px] text-[#344054]">Necesito soporte fuera del horario estándar</span>
+                    <label className="flex items-center gap-3 border-b border-line-subtle py-4">
+                      <input type="checkbox" checked={Boolean(form.soporte_fuera_horario)} onChange={(e) => setField("soporte_fuera_horario", e.target.checked)} className="h-4 w-4 rounded border-line text-brand-ink" />
+                      <span className="text-[13px] text-ink">Necesito soporte fuera del horario estándar</span>
                     </label>
                     <label className="flex items-center gap-3 py-4">
-                      <input type="checkbox" checked={Boolean(form.necesidad_monitorizacion)} onChange={(e) => setField("necesidad_monitorizacion", e.target.checked)} className="h-4 w-4 rounded border-[#C8D0DA] text-[#173B8F]" />
-                      <span className="text-[13px] text-[#344054]">Necesito monitorización específica</span>
+                      <input type="checkbox" checked={Boolean(form.necesidad_monitorizacion)} onChange={(e) => setField("necesidad_monitorizacion", e.target.checked)} className="h-4 w-4 rounded border-line text-brand-ink" />
+                      <span className="text-[13px] text-ink">Necesito monitorización específica</span>
                     </label>
                   </div>
                 </DetailBox>
@@ -1233,16 +1152,16 @@ if (!acceptGeneralConditions || !acceptSpecificConditions) {
                 <DetailBox title="Seguridad y requisitos" icon={ShieldCheck}>
                   <div className="space-y-1 py-3">
                     {field("requisitos_seguridad", "Requisitos de seguridad", "Requisitos, controles, accesos, compliance, etc.", { textarea: true })}
-                    <div className="border border-[#E8ECF1] bg-[#F8FAFC] p-4 text-[11px] leading-5 text-[#718096]">
+                    <div className="border border-line-subtle bg-surface-2 p-4 text-xs leading-5 text-ink-muted">
                       El formulario respeta los límites de seguridad de la migración 070: campos individuales, máximo global de palabras, tamaño de request_data y máximo de 744 horas mensuales. La base de datos es la autoridad final.
                     </div>
                   </div>
                 </DetailBox>
               </div>
 
-              <div className="mt-6 flex flex-col gap-3 border-y border-[#E6EAF0] py-5 sm:flex-row sm:items-center sm:justify-between">
-                <div className="text-[11px] leading-5 text-[#8792A2]">Plan seleccionado: <strong className="text-[#344054]">{customPlan?.nombre || "Custom"}</strong>. El precio se define después de la revisión de Modira.</div>
-                <button type="button" onClick={submit} disabled={saving || loading} className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-[#173B8F] px-5 text-[12px] font-semibold text-white hover:bg-[#102F78] disabled:cursor-not-allowed disabled:opacity-60">
+              <div className="mt-6 flex flex-col gap-3 border-y border-line-subtle py-5 sm:flex-row sm:items-center sm:justify-between">
+                <div className="text-xs leading-5 text-ink-muted">Plan seleccionado: <strong className="text-ink">{customPlan?.nombre || "Custom"}</strong>. El precio se define después de la revisión de Modira.</div>
+                <button type="button" onClick={submit} disabled={saving || loading} className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-brand px-5 text-[12px] font-semibold text-on-brand hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-60">
                   {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />}
                   Crear propuesta
                 </button>
@@ -1251,15 +1170,15 @@ if (!acceptGeneralConditions || !acceptSpecificConditions) {
           )}
 
           {proposal && proposal.status === "draft" && (
-            <div className="border border-[#E3E8EE] bg-white p-5 sm:p-7">
-              <div className="mb-5"><h2 className="text-lg font-semibold text-[#26344A]">Tu solicitud está guardada como borrador</h2><p className="mt-1 text-[13px] text-[#718096]">La propuesta se ha creado correctamente. En esta versión de seguridad, la edición directa no está habilitada por SQL después de crearla; puedes enviarla a Modira cuando esté lista.</p></div>
-              <div className="grid gap-0 border-y border-[#E9EDF2] sm:grid-cols-2">
+            <div className="border border-line-subtle bg-surface p-5 sm:p-7">
+              <div className="mb-5"><h2 className="text-lg font-semibold text-ink">Tu solicitud está guardada como borrador</h2><p className="mt-1 text-[13px] text-ink-muted">La propuesta se ha creado correctamente. En esta versión de seguridad, la edición directa no está habilitada por SQL después de crearla; puedes enviarla a Modira cuando esté lista.</p></div>
+              <div className="grid gap-0 overflow-hidden rounded-2xl border border-line-subtle bg-surface sm:grid-cols-2">
                 <InfoRow label="Título" value={proposal.titulo} />
                 <InfoRow label="Horas solicitadas" value={proposal.horas_mensuales_solicitadas ? `${proposal.horas_mensuales_solicitadas} h/mes` : "No especificadas"} />
                 <InfoRow label="Nivel de criticidad" value={proposal.nivel_criticidad || "No especificado"} />
                 <InfoRow label="Monitorización" value={proposal.necesidad_monitorizacion ? "Sí" : "No"} />
               </div>
-              <button type="button" onClick={send} disabled={saving} className="mt-5 inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#173B8F] px-5 text-[12px] font-semibold text-white hover:bg-[#102F78] disabled:opacity-60">
+              <button type="button" onClick={send} disabled={saving} className="mt-5 inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-brand px-5 text-[12px] font-semibold text-on-brand hover:bg-brand-hover disabled:opacity-60">
                 {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />} Enviar a Modira
               </button>
             </div>
@@ -1282,59 +1201,41 @@ if (!acceptGeneralConditions || !acceptSpecificConditions) {
         </div>
 
         {customProjectPickerOpen && proposal && (
-          <div className="fixed inset-0 z-[90] flex items-center justify-center bg-[#172033]/25 p-5 backdrop-blur-[1px]">
-            <div className="w-full max-w-[560px] rounded-[20px] border border-[#E1E7EE] bg-white p-6 shadow-[0_24px_70px_rgba(24,42,69,0.18)] sm:p-7">
+          <div className="fixed inset-0 z-[90] flex items-center justify-center bg-scrim p-5 backdrop-blur-[1px]">
+            <div className="w-full max-w-[560px] rounded-2xl border border-line-subtle bg-surface p-6 shadow-none sm:p-7">
               <div className="flex items-start justify-between gap-4">
-                <div><p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#7C8797]">Mantenimiento personalizado</p><h2 className="mt-1 text-xl font-semibold text-[#26344A]">Selecciona el proyecto asociado</h2></div>
-                <button type="button" onClick={() => setCustomProjectPickerOpen(false)} className="rounded-lg p-2 text-[#7C8797] hover:bg-[#F5F7F9]"><X className="h-4 w-4" /></button>
+                <div><p className="m-mono text-ink-muted">Mantenimiento personalizado</p><h2 className="mt-1 text-xl font-semibold text-ink">Selecciona el proyecto asociado</h2></div>
+                <button type="button" onClick={() => setCustomProjectPickerOpen(false)} className="rounded-lg p-2 text-ink-muted hover:bg-surface-3"><X className="h-4 w-4" /></button>
               </div>
-              <p className="mt-3 text-[13px] leading-6 text-[#718096]">La propuesta personalizada se contratará para el proyecto que selecciones. Los proyectos que ya tienen mantenimiento no aparecen aquí.</p>
-          <div className="mt-5 space-y-4 rounded-xl border border-[#E1E7EE] bg-[#F8FAFC] p-4">
-  <label className="flex cursor-pointer items-start gap-3">
-    <input
-      type="checkbox"
-      checked={acceptGeneralConditions}
-      onChange={(e) => setAcceptGeneralConditions(e.target.checked)}
-      className="mt-1 h-4 w-4 shrink-0 accent-[#173B8F]"
-    />
-    <span className="text-[12px] leading-5 text-[#526174]">
-      He leído y acepto las condiciones generales de contratación del
-      servicio de mantenimiento.
-    </span>
-  </label>
-
-  <label className="flex cursor-pointer items-start gap-3">
-    <input
-      type="checkbox"
-      checked={acceptSpecificConditions}
-      onChange={(e) => setAcceptSpecificConditions(e.target.checked)}
-      className="mt-1 h-4 w-4 shrink-0 accent-[#173B8F]"
-    />
-    <span className="text-[12px] leading-5 text-[#526174]">
-      He leído y acepto las condiciones particulares del servicio
-      de mantenimiento.
-    </span>
-  </label>
-</div>
+              <p className="mt-3 text-[13px] leading-6 text-ink-muted">La propuesta personalizada se contratará para el proyecto que selecciones. Los proyectos que ya tienen mantenimiento no aparecen aquí.</p>
+          <MaintenanceLegalConsent
+  general={acceptGeneralConditions}
+  specific={acceptSpecificConditions}
+  onGeneralChange={setAcceptGeneralConditions}
+  onSpecificChange={setAcceptSpecificConditions}
+  dpa={acceptDpa}
+  onDpaChange={setAcceptDpa}
+/>
               <div className="mt-5 space-y-2">
                 {companyProjects.filter((project) => !getProjectContract(project.id)).map((project) => (
-                  <button key={project.id} type="button" onClick={() => setCustomProjectId(project.id)} className={["flex w-full items-center justify-between rounded-xl border px-4 py-3 text-left", customProjectId === project.id ? "border-[#173B8F] bg-[#F1F5FC]" : "border-[#E1E7EE] bg-white hover:bg-[#F8FAFC]"].join(" ")}>
-                    <span><span className="block text-[13px] font-semibold text-[#344054]">{project.nombre || "Proyecto"}</span><span className="mt-1 block text-[11px] text-[#8A95A5]">Proyecto de tu empresa</span></span>
-                    {customProjectId === project.id && <CheckCircle2 className="h-5 w-5 text-[#173B8F]" />}
+                  <button key={project.id} type="button" onClick={() => setCustomProjectId(project.id)} className={["flex w-full items-center justify-between rounded-xl border px-4 py-3 text-left", customProjectId === project.id ? "border-brand bg-surface-3" : "border-line-subtle bg-surface hover:bg-surface-2"].join(" ")}>
+                    <span><span className="block text-[13px] font-semibold text-ink">{project.nombre || "Proyecto"}</span><span className="mt-1 block text-xs text-ink-muted">Proyecto de tu empresa</span></span>
+                    {customProjectId === project.id && <CheckCircle2 className="h-5 w-5 text-brand-ink" />}
                   </button>
                 ))}
               </div>
-              <div className="mt-6 flex gap-3"><button type="button" onClick={() => { setCustomProjectPickerOpen(false); setCustomProjectId(null); }} className="h-11 flex-1 rounded-xl border border-[#DCE2E9] text-[12px] font-semibold text-[#526174]">Cancelar</button><button type="button" disabled={
+              <div className="mt-6 flex gap-3"><button type="button" onClick={() => { setCustomProjectPickerOpen(false); setCustomProjectId(null); }} className="h-11 flex-1 rounded-xl border border-line-subtle text-[12px] font-semibold text-ink-2">Cancelar</button><button type="button" disabled={
   !customProjectId ||
   !acceptGeneralConditions ||
   !acceptSpecificConditions ||
+  !acceptDpa ||
   checkoutLoading
 }
- onClick={() => { const selected = customProjectId; setCustomProjectPickerOpen(false); setCustomProjectId(null); void acceptAndCheckout(selected); }} className="h-11 flex-1 rounded-xl bg-[#173B8F] text-[12px] font-semibold text-white disabled:opacity-50">{checkoutLoading ? "Preparando…" : "Continuar"}</button></div>
+ onClick={() => { const selected = customProjectId; setCustomProjectPickerOpen(false); setCustomProjectId(null); void acceptAndCheckout(selected); }} className="h-11 flex-1 rounded-xl bg-brand text-[12px] font-semibold text-on-brand disabled:opacity-50">{checkoutLoading ? "Preparando…" : "Continuar"}</button></div>
             </div>
           </div>
         )}
-      </main>
+      </div>
     </div>
   );
 };
@@ -1368,7 +1269,8 @@ onCheckout: (
   plan: Plan,
   projectId: string,
   acceptGeneralConditions: boolean,
-  acceptSpecificConditions: boolean
+  acceptSpecificConditions: boolean,
+  acceptDpa: boolean
 ) => void;
   onRequestPlanChange: (plan: Plan, projectId?: string | null) => void;
   onNavigate: (path: string) => void;
@@ -1384,6 +1286,7 @@ onCheckout: (
   const [checkoutProjectId, setCheckoutProjectId] = useState<string | null>(null);
   const [acceptGeneralConditions, setAcceptGeneralConditions] = useState(false);
 const [acceptSpecificConditions, setAcceptSpecificConditions] = useState(false);
+const [acceptDpa, setAcceptDpa] = useState(false);
   const [planChangePickerOpen, setPlanChangePickerOpen] = useState(false);
   const [planChangePickerPlan, setPlanChangePickerPlan] = useState<Plan | null>(null);
   const [planChangeProjectId, setPlanChangeProjectId] = useState<string | null>(null);
@@ -1391,39 +1294,39 @@ const [acceptSpecificConditions, setAcceptSpecificConditions] = useState(false);
   const maintenanceProjects = companyProjects.filter((project) => Boolean(getProjectContract(project.id)));
   const hasProjectsAvailableForNewContract = availableProjects.length > 0;
   return (
-    <div className="min-h-screen bg-[#FBFCFE] text-[#26344A]">
+    <div className="min-h-screen bg-canvas text-ink">
       <ClientAreaSidebar isOpen={sidebarOpen} onToggle={onToggleSidebar} location={location} onNavigate={onNavigate} onLogout={onLogout} />
-      <main className={[sidebarOpen ? "ml-[62px] lg:ml-[236px]" : "ml-[62px]", "[scrollbar-gutter:stable]"].join(" ")}>
-        <ClientFloatingActions />
-        <div className="mx-auto max-w-[1380px] px-5 pb-20 pt-10 sm:px-8 lg:px-12">
-          <section className="mb-8 border-b border-[#E6EAF0] pb-8">
-            <button type="button" onClick={() => onNavigate("/area-cliente/mantenimiento")} className="mb-5 inline-flex items-center gap-1.5 text-[11px] font-medium text-[#718096] transition-colors hover:text-[#173B8F]">
+      <div className={["", "[scrollbar-gutter:stable]"].join(" ")}>
+        {/* Calendario y notificaciones: ahora en la barra superior (ClientShell) */}
+        <div className="m-page mx-auto w-full max-w-[1320px] px-4 pb-10 pt-6 sm:px-6 sm:pt-8 lg:px-10 lg:pb-16 lg:pt-10">
+          <section className="mb-6 sm:mb-8">
+            <button type="button" onClick={() => onNavigate("/area-cliente/mantenimiento")} className="mb-5 inline-flex items-center gap-1.5 text-xs font-medium text-ink-muted transition-colors hover:text-brand-ink">
               <ArrowRight className="h-3.5 w-3.5 rotate-180" /> Volver a mantenimiento
             </button>
-            <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#7C8797]">Área de Cliente</p>
-            <h1 className="text-2xl font-semibold tracking-tight text-[#182A45] sm:text-3xl">Planes de mantenimiento</h1>
-            <p className="mt-1.5 max-w-3xl text-sm leading-6 text-[#718096]">Consulta todos los planes disponibles y amplía o cambia el mantenimiento de tu empresa manteniendo el mismo sistema de contratación.</p>
+            <p className="mb-1 m-mono text-ink-muted">Área de Cliente</p>
+            <h1 className="m-page-title">Planes de mantenimiento</h1>
+            <p className="mt-1.5 max-w-3xl text-sm leading-6 text-ink-muted">Consulta todos los planes disponibles y amplía o cambia el mantenimiento de tu empresa manteniendo el mismo sistema de contratación.</p>
           </section>
 
           {activeContracts.length > 0 && (
-            <section className="mb-8 border-y border-[#E5E9EF] bg-white/40">
+            <section className="mb-8 rounded-2xl border border-line-subtle bg-surface">
               <div className="px-5 py-5 sm:px-7">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#7C8797]">Contratos actuales</p>
+                <p className="m-mono text-ink-muted">Contratos actuales</p>
                 <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   {activeContracts.map((contract) => {
                     const projectNames = companyProjects
                       .filter((project) => getProjectContract(project.id)?.id === contract.id)
                       .map((project) => project.nombre || "Proyecto");
                     return (
-                      <div key={contract.id} className="border border-[#E1E7EE] bg-white px-4 py-4">
+                      <div key={contract.id} className="border border-line-subtle bg-surface px-4 py-4">
                         <div className="flex items-start justify-between gap-3">
                           <div className="min-w-0">
-                            <p className="text-[13px] font-semibold text-[#26344A]">{contract.nombre_plan || "Mantenimiento"}</p>
-                            <p className="mt-1 text-[12px] text-[#718096]">{formatCurrency(contract.agreed_monthly_price ?? contract.precio, contract.moneda || "EUR")}/mes</p>
+                            <p className="text-[13px] font-semibold text-ink">{contract.nombre_plan || "Mantenimiento"}</p>
+                            <p className="mt-1 text-[12px] text-ink-muted">{formatCurrency(contract.agreed_monthly_price ?? contract.precio, contract.moneda || "EUR")}/mes</p>
                           </div>
-                          <span className={["shrink-0 rounded-full border px-2.5 py-1 text-[10px] font-semibold", statusPill(contract.estado || "")].join(" ")}>{contractStatusLabel(contract.estado)}</span>
+                          <span className={["shrink-0 rounded-full border px-2.5 py-1 text-xs font-semibold", statusPill(contract.estado || "")].join(" ")}>{contractStatusLabel(contract.estado)}</span>
                         </div>
-                        <p className="mt-3 text-[11px] leading-5 text-[#8A95A5]">Proyecto{projectNames.length === 1 ? "" : "s"}: {projectNames.length ? projectNames.join(", ") : "Asociación pendiente de mostrar"}</p>
+                        <p className="mt-3 text-xs leading-5 text-ink-muted">Proyecto{projectNames.length === 1 ? "" : "s"}: {projectNames.length ? projectNames.join(", ") : "Asociación pendiente de mostrar"}</p>
                       </div>
                     );
                   })}
@@ -1432,7 +1335,7 @@ const [acceptSpecificConditions, setAcceptSpecificConditions] = useState(false);
             </section>
           )}
 
-          <SectionTitle eyebrow="Modira Care" title="Planes disponibles" action={<span className="text-[11px] text-[#8A95A5]">Facturación mensual</span>} />
+          <SectionTitle eyebrow="Modira Care" title="Planes disponibles" action={<span className="text-xs text-ink-muted">Facturación mensual</span>} />
           <div className="grid gap-5 lg:grid-cols-3">
             {fixedPlans.map((plan) => {
               const canRequestChange = maintenanceProjects.some((project) => {
@@ -1447,6 +1350,7 @@ const [acceptSpecificConditions, setAcceptSpecificConditions] = useState(false);
       );
       setAcceptGeneralConditions(false);
       setAcceptSpecificConditions(false);
+  setAcceptDpa(false);
       setCheckoutProjectPickerPlan(plan);
       setCheckoutProjectPickerOpen(true);
     }
@@ -1456,13 +1360,13 @@ const [acceptSpecificConditions, setAcceptSpecificConditions] = useState(false);
                     setPlanChangePickerOpen(true);
                   };
               return (
-                <article key={plan.id} className="rounded-[20px] border border-[#E1E7EE] bg-white p-6 transition-all hover:-translate-y-[1px] hover:border-[#CDD6E0] hover:shadow-[0_14px_34px_rgba(24,42,69,0.07)]">
-                  <div className="flex items-start justify-between gap-4"><div><p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#7C8797]">Modira Care</p><h3 className="mt-1 text-xl font-semibold text-[#1F3048]">{plan.nombre}</h3></div><span className="rounded-full border border-[#DCE2E9] bg-[#F8FAFC] px-2.5 py-1 text-[10px] font-semibold text-[#667386]">{plan.periodicidad}</span></div>
-                  <p className="mt-4 min-h-[44px] text-[13px] leading-5 text-[#718096]">{MAINTENANCE_PLAN_COVERAGE[plan.code]?.summary || plan.descripcion}</p>
-                  <div className="mt-5"><span className="text-3xl font-semibold tracking-tight text-[#182A45]">{formatCurrency(plan.precio, plan.moneda)}</span><span className="ml-1 text-[12px] text-[#8A95A5]">/mes</span></div>
-                  <div className="my-5 border-t border-[#E9EDF2]" />
-                  <ul className="space-y-2.5">{(MAINTENANCE_PLAN_COVERAGE[plan.code]?.benefits || []).map((benefit) => <li key={benefit} className="flex items-start gap-2 text-[12px] text-[#526174]"><Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#247A49]" strokeWidth={2} />{benefit}</li>)}</ul>
-                  <button type="button" onClick={buttonAction} disabled={Boolean(actionLoading) || isUnavailableForChange || !fiscalComplete} className="mt-6 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#173B8F] text-[12px] font-semibold text-white hover:bg-[#102F78] disabled:cursor-not-allowed disabled:opacity-60">
+                <article key={plan.id} className="rounded-2xl border border-line-subtle bg-surface p-6 transition-all hover:-translate-y-[1px] hover:border-line hover:shadow-sm">
+                  <div className="flex items-start justify-between gap-4"><div><p className="m-mono text-ink-muted">Modira Care</p><h3 className="mt-1 text-xl font-semibold text-ink">{plan.nombre}</h3></div><span className="rounded-full border border-line-subtle bg-surface-2 px-2.5 py-1 text-xs font-semibold text-ink-2">{plan.periodicidad}</span></div>
+                  <p className="mt-4 min-h-[44px] text-[13px] leading-5 text-ink-muted">{MAINTENANCE_PLAN_COVERAGE[plan.code]?.summary || plan.descripcion}</p>
+                  <div className="mt-5"><span className="text-3xl font-semibold tracking-tight text-ink">{formatCurrency(plan.precio, plan.moneda)}</span><span className="ml-1 text-[12px] text-ink-muted">/mes</span></div>
+                  <div className="my-5 border-t border-line-subtle" />
+                  <ul className="space-y-2.5">{(MAINTENANCE_PLAN_COVERAGE[plan.code]?.benefits || []).map((benefit) => <li key={benefit} className="flex items-start gap-2 text-[12px] text-ink-2"><Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-success" strokeWidth={2} />{benefit}</li>)}</ul>
+                  <button type="button" onClick={buttonAction} disabled={Boolean(actionLoading) || isUnavailableForChange || !fiscalComplete} className="mt-6 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-brand text-[12px] font-semibold text-on-brand hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-60">
                     {actionLoading === `checkout:${plan.code}` || actionLoading === `change-plan` ? <Loader2 className="h-4 w-4 animate-spin" /> : <CreditCard className="h-4 w-4" />}
                     {hasProjectsAvailableForNewContract
                       ? `Contratar ${plan.nombre}`
@@ -1470,7 +1374,7 @@ const [acceptSpecificConditions, setAcceptSpecificConditions] = useState(false);
                         ? "Plan ya contratado"
                         : `Cambiar a ${plan.nombre}`}
                   </button>
-                  <p className="mt-2 text-center text-[10px] leading-4 text-[#8A95A5]">
+                  <p className="mt-2 text-center text-xs leading-4 text-ink-muted">
                     {hasProjectsAvailableForNewContract
                       ? `${availableProjects.length} proyecto${availableProjects.length === 1 ? " disponible" : "s disponibles"} para contratar.`
                       : "El cambio de plan se gestiona desde el contrato del proyecto seleccionado."}
@@ -1481,101 +1385,82 @@ const [acceptSpecificConditions, setAcceptSpecificConditions] = useState(false);
           </div>
 
           {customPlan && (
-            <article className="mt-5 rounded-[20px] border border-[#DDD7E5] bg-[#F8F5FA] p-6 sm:p-7">
+            <article className="mt-5 rounded-2xl border border-line bg-surface-2 p-6 sm:p-7">
               <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
-                <div><p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#7C6D88]">Soluciones personalizadas</p><h3 className="mt-1 text-xl font-semibold text-[#332A3B]">¿Necesitas otro alcance?</h3><p className="mt-2 max-w-2xl text-[13px] leading-6 text-[#756A7D]">Diseñamos un contrato a medida según soluciones, integraciones, dedicación, criticidad, soporte, SLA y necesidades específicas.</p></div>
-                <button type="button" onClick={() => onNavigate("/area-cliente/mantenimiento/personalizado")} className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-[#4B3E57] px-5 text-[12px] font-semibold text-white hover:bg-[#3E334A]"><ArrowRight className="h-4 w-4" /> Solicitar propuesta personalizada</button>
+                <div><p className="m-mono text-ink-2">Soluciones personalizadas</p><h3 className="mt-1 text-xl font-semibold text-ink">¿Necesitas otro alcance?</h3><p className="mt-2 max-w-2xl text-[13px] leading-6 text-ink-2">Diseñamos un contrato a medida según soluciones, integraciones, dedicación, criticidad, soporte, SLA y necesidades específicas.</p></div>
+                <button type="button" onClick={() => onNavigate("/area-cliente/mantenimiento/personalizado")} className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-brand px-5 text-[12px] font-semibold text-on-brand hover:bg-brand-hover"><ArrowRight className="h-4 w-4" /> Solicitar propuesta personalizada</button>
               </div>
             </article>
           )}
 
-          {companyProjects.length > 0 && <div className="mt-5 border-y border-[#E6EAF0] py-4 text-[11px] leading-5 text-[#8792A2]">Tus proyectos disponibles para asociar al mantenimiento: <strong className="text-[#526174]">{availableProjects.length}</strong>. Los proyectos que ya tienen mantenimiento siguen disponibles desde su contrato para cambiar de plan.</div>}
-          {!fiscalComplete && <div className="mt-5 flex items-start gap-3 rounded-xl border border-[#E5DCC0] bg-[#FFFBF1] p-4 text-[#735D2B]"><Info className="mt-0.5 h-5 w-5 shrink-0" /><div><p className="text-[13px] font-semibold">Completa los datos fiscales antes de contratar</p><p className="mt-1 text-[12px] leading-5">La contratación requiere los datos fiscales completos de la empresa.</p></div></div>}
+          {companyProjects.length > 0 && <div className="mt-5 border-y border-line-subtle py-4 text-xs leading-5 text-ink-muted">Tus proyectos disponibles para asociar al mantenimiento: <strong className="text-ink-2">{availableProjects.length}</strong>. Los proyectos que ya tienen mantenimiento siguen disponibles desde su contrato para cambiar de plan.</div>}
+          {!fiscalComplete && <div className="mt-5 flex items-start gap-3 rounded-xl border border-line bg-warning-bg p-4 text-warning"><Info className="mt-0.5 h-5 w-5 shrink-0" /><div><p className="text-[13px] font-semibold">Completa los datos fiscales antes de contratar</p><p className="mt-1 text-[12px] leading-5">La contratación requiere los datos fiscales completos de la empresa.</p></div></div>}
 
           {planChangePickerOpen && planChangePickerPlan && (
-            <div className="fixed inset-0 z-[100] flex items-center justify-center bg-[#172033]/25 p-5 backdrop-blur-[1px]">
-              <div className="w-full max-w-[560px] rounded-[20px] border border-[#E1E7EE] bg-white p-6 shadow-[0_24px_70px_rgba(24,42,69,0.18)] sm:p-7">
+            <div className="fixed inset-0 z-[100] flex items-center justify-center bg-scrim p-5 backdrop-blur-[1px]">
+              <div className="w-full max-w-[560px] rounded-2xl border border-line-subtle bg-surface p-6 shadow-none sm:p-7">
                 <div className="flex items-start justify-between gap-4">
-                  <div><p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#7C8797]">Cambio de plan</p><h2 className="mt-1 text-xl font-semibold text-[#26344A]">Selecciona el proyecto</h2></div>
-                  <button type="button" onClick={() => setPlanChangePickerOpen(false)} className="rounded-lg p-2 text-[#7C8797] hover:bg-[#F5F7F9]"><X className="h-4 w-4" /></button>
+                  <div><p className="m-mono text-ink-muted">Cambio de plan</p><h2 className="mt-1 text-xl font-semibold text-ink">Selecciona el proyecto</h2></div>
+                  <button type="button" onClick={() => setPlanChangePickerOpen(false)} className="rounded-lg p-2 text-ink-muted hover:bg-surface-3"><X className="h-4 w-4" /></button>
                 </div>
-                <p className="mt-3 text-[13px] leading-6 text-[#718096]">Selecciona el proyecto cuyo contrato quieres cambiar al plan {planChangePickerPlan.nombre}.</p>
+                <p className="mt-3 text-[13px] leading-6 text-ink-muted">Selecciona el proyecto cuyo contrato quieres cambiar al plan {planChangePickerPlan.nombre}.</p>
                 <div className="mt-5 space-y-2">
                   {maintenanceProjects.filter((project) => { const contract = getProjectContract(project.id); return Boolean(contract && contract.plan_id !== planChangePickerPlan.id); }).map((project) => (
-                    <button key={project.id} type="button" onClick={() => setPlanChangeProjectId(project.id)} className={["flex w-full items-center justify-between rounded-xl border px-4 py-3 text-left", planChangeProjectId === project.id ? "border-[#173B8F] bg-[#F1F5FC]" : "border-[#E1E7EE] bg-white hover:bg-[#F8FAFC]"].join(" ")}>
-                      <span><span className="block text-[13px] font-semibold text-[#344054]">{project.nombre || "Proyecto"}</span><span className="mt-1 block text-[11px] text-[#8A95A5]">Contrato de mantenimiento activo</span></span>
-                      {planChangeProjectId === project.id && <CheckCircle2 className="h-5 w-5 text-[#173B8F]" />}
+                    <button key={project.id} type="button" onClick={() => setPlanChangeProjectId(project.id)} className={["flex w-full items-center justify-between rounded-xl border px-4 py-3 text-left", planChangeProjectId === project.id ? "border-brand bg-surface-3" : "border-line-subtle bg-surface hover:bg-surface-2"].join(" ")}>
+                      <span><span className="block text-[13px] font-semibold text-ink">{project.nombre || "Proyecto"}</span><span className="mt-1 block text-xs text-ink-muted">Contrato de mantenimiento activo</span></span>
+                      {planChangeProjectId === project.id && <CheckCircle2 className="h-5 w-5 text-brand-ink" />}
                     </button>
                   ))}
                 </div>
                 <div className="mt-6 flex gap-3">
-                  <button type="button" onClick={() => { setPlanChangePickerOpen(false); setPlanChangeProjectId(null); }} className="h-11 flex-1 rounded-xl border border-[#DCE2E9] text-[12px] font-semibold text-[#526174]">Cancelar</button>
-                  <button type="button" disabled={!planChangeProjectId || Boolean(actionLoading)} onClick={() => { const selectedProjectId = planChangeProjectId; if (!selectedProjectId) return; setPlanChangePickerOpen(false); setPlanChangeProjectId(null); onRequestPlanChange(planChangePickerPlan, selectedProjectId); }} className="h-11 flex-1 rounded-xl bg-[#173B8F] text-[12px] font-semibold text-white disabled:opacity-50">Continuar</button>
+                  <button type="button" onClick={() => { setPlanChangePickerOpen(false); setPlanChangeProjectId(null); }} className="h-11 flex-1 rounded-xl border border-line-subtle text-[12px] font-semibold text-ink-2">Cancelar</button>
+                  <button type="button" disabled={!planChangeProjectId || Boolean(actionLoading)} onClick={() => { const selectedProjectId = planChangeProjectId; if (!selectedProjectId) return; setPlanChangePickerOpen(false); setPlanChangeProjectId(null); onRequestPlanChange(planChangePickerPlan, selectedProjectId); }} className="h-11 flex-1 rounded-xl bg-brand text-[12px] font-semibold text-on-brand disabled:opacity-50">Continuar</button>
                 </div>
               </div>
             </div>
           )}
 
           {checkoutProjectPickerOpen && checkoutProjectPickerPlan && (
-            <div className="fixed inset-0 z-[100] flex items-center justify-center bg-[#172033]/25 p-5 backdrop-blur-[1px]">
-              <div className="w-full max-w-[560px] rounded-[20px] border border-[#E1E7EE] bg-white p-6 shadow-[0_24px_70px_rgba(24,42,69,0.18)] sm:p-7">
+            <div className="fixed inset-0 z-[100] flex items-center justify-center bg-scrim p-5 backdrop-blur-[1px]">
+              <div className="w-full max-w-[560px] rounded-2xl border border-line-subtle bg-surface p-6 shadow-none sm:p-7">
                 <div className="flex items-start justify-between gap-4">
-                  <div><p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#7C8797]">Mantenimiento</p><h2 className="mt-1 text-xl font-semibold text-[#26344A]">Selecciona el proyecto asociado</h2></div>
-                  <button type="button" onClick={() => setCheckoutProjectPickerOpen(false)} className="rounded-lg p-2 text-[#7C8797] hover:bg-[#F5F7F9]"><X className="h-4 w-4" /></button>
+                  <div><p className="m-mono text-ink-muted">Mantenimiento</p><h2 className="mt-1 text-xl font-semibold text-ink">Selecciona el proyecto asociado</h2></div>
+                  <button type="button" onClick={() => setCheckoutProjectPickerOpen(false)} className="rounded-lg p-2 text-ink-muted hover:bg-surface-3"><X className="h-4 w-4" /></button>
                 </div>
-                <p className="mt-3 text-[13px] leading-6 text-[#718096]">Selecciona el proyecto que quedará asociado al plan {checkoutProjectPickerPlan.nombre}. Después continuarás a la pasarela segura de Stripe.</p>
-                <div className="mt-5 space-y-4 rounded-xl border border-[#E1E7EE] bg-[#F8FAFC] p-4">
-  <label className="flex cursor-pointer items-start gap-3">
-    <input
-      type="checkbox"
-      checked={acceptGeneralConditions}
-      onChange={(e) => setAcceptGeneralConditions(e.target.checked)}
-      className="mt-1 h-4 w-4 shrink-0 accent-[#173B8F]"
-    />
-
-    <span className="text-[12px] leading-5 text-[#526174]">
-      He leído y acepto las condiciones generales de contratación del
-      servicio de mantenimiento.
-    </span>
-  </label>
-
-  <label className="flex cursor-pointer items-start gap-3">
-    <input
-      type="checkbox"
-      checked={acceptSpecificConditions}
-      onChange={(e) => setAcceptSpecificConditions(e.target.checked)}
-      className="mt-1 h-4 w-4 shrink-0 accent-[#173B8F]"
-    />
-
-    <span className="text-[12px] leading-5 text-[#526174]">
-      He leído y acepto las condiciones particulares del servicio
-      de mantenimiento.
-    </span>
-  </label>
-</div>
+                <p className="mt-3 text-[13px] leading-6 text-ink-muted">Selecciona el proyecto que quedará asociado al plan {checkoutProjectPickerPlan.nombre}. Después continuarás a la pasarela segura de Stripe.</p>
+                <MaintenanceLegalConsent
+  general={acceptGeneralConditions}
+  specific={acceptSpecificConditions}
+  onGeneralChange={setAcceptGeneralConditions}
+  onSpecificChange={setAcceptSpecificConditions}
+  dpa={acceptDpa}
+  onDpaChange={setAcceptDpa}
+/>
                 <div className="mt-5 space-y-2">
                   {availableProjects.map((project) => (
-                    <button key={project.id} type="button" onClick={() => setCheckoutProjectId(project.id)} className={["flex w-full items-center justify-between rounded-xl border px-4 py-3 text-left", checkoutProjectId === project.id ? "border-[#173B8F] bg-[#F1F5FC]" : "border-[#E1E7EE] bg-white hover:bg-[#F8FAFC]"].join(" ")}>
-                      <span><span className="block text-[13px] font-semibold text-[#344054]">{project.nombre || "Proyecto"}</span><span className="mt-1 block text-[11px] text-[#8A95A5]">Disponible para asociar al mantenimiento</span></span>
-                      {checkoutProjectId === project.id && <CheckCircle2 className="h-5 w-5 text-[#173B8F]" />}
+                    <button key={project.id} type="button" onClick={() => setCheckoutProjectId(project.id)} className={["flex w-full items-center justify-between rounded-xl border px-4 py-3 text-left", checkoutProjectId === project.id ? "border-brand bg-surface-3" : "border-line-subtle bg-surface hover:bg-surface-2"].join(" ")}>
+                      <span><span className="block text-[13px] font-semibold text-ink">{project.nombre || "Proyecto"}</span><span className="mt-1 block text-xs text-ink-muted">Disponible para asociar al mantenimiento</span></span>
+                      {checkoutProjectId === project.id && <CheckCircle2 className="h-5 w-5 text-brand-ink" />}
                     </button>
                   ))}
                 </div>
                 <div className="mt-6 flex gap-3">
-                  <button type="button" onClick={() => { setCheckoutProjectPickerOpen(false); setCheckoutProjectId(null); }} className="h-11 flex-1 rounded-xl border border-[#DCE2E9] text-[12px] font-semibold text-[#526174]">Cancelar</button>
+                  <button type="button" onClick={() => { setCheckoutProjectPickerOpen(false); setCheckoutProjectId(null); }} className="h-11 flex-1 rounded-xl border border-line-subtle text-[12px] font-semibold text-ink-2">Cancelar</button>
                   <button type="button" disabled={
   !checkoutProjectId ||
   !acceptGeneralConditions ||
   !acceptSpecificConditions ||
+  !acceptDpa ||
   Boolean(actionLoading)
 }
  onClick={() => { const selectedProjectId = checkoutProjectId; if (!selectedProjectId) return; setCheckoutProjectPickerOpen(false); setCheckoutProjectId(null); onCheckout(
   checkoutProjectPickerPlan,
   selectedProjectId,
   acceptGeneralConditions,
-  acceptSpecificConditions
+  acceptSpecificConditions,
+  acceptDpa
 );
- }} className="h-11 flex-1 rounded-xl bg-[#173B8F] text-[12px] font-semibold text-white disabled:opacity-50">
+ }} className="h-11 flex-1 rounded-xl bg-brand text-[12px] font-semibold text-on-brand disabled:opacity-50">
                     {actionLoading === `checkout:${checkoutProjectPickerPlan.code}` ? "Preparando…" : "Continuar"}
                   </button>
                 </div>
@@ -1583,7 +1468,7 @@ const [acceptSpecificConditions, setAcceptSpecificConditions] = useState(false);
             </div>
           )}
         </div>
-      </main>
+      </div>
     </div>
   );
 }
@@ -1620,7 +1505,8 @@ const [ivaRequestMessage, setIvaRequestMessage] = useState("");
 const [ivaRequestLoading, setIvaRequestLoading] = useState(false);
 const [maintenanceIvaRequest, setMaintenanceIvaRequest] = useState<Record<string, any> | null>(null);
   const [selectedBillingMonth, setSelectedBillingMonth] = useState("");
-  const [maintenanceSection, setMaintenanceSection] = useState<"overview" | "billing" | "fiscal">("overview");
+  const [maintenanceSection, setMaintenanceSection] = useState<"overview" | "followup" | "billing" | "fiscal">("overview");
+  const serviceOverview = useServiceOverview(Boolean(user));
 const [companyProjects, setCompanyProjects] = useState<CompanyProject[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -1631,6 +1517,7 @@ const [customCheckoutProjectPickerOpen, setCustomCheckoutProjectPickerOpen] = us
 const [customCheckoutProjectId, setCustomCheckoutProjectId] = useState<string | null>(null);
 const [acceptGeneralConditions, setAcceptGeneralConditions] = useState(false);
 const [acceptSpecificConditions, setAcceptSpecificConditions] = useState(false);
+const [acceptDpa, setAcceptDpa] = useState(false);
   const [planChangeContractId, setPlanChangeContractId] = useState<string | null>(null);
   const [showPlanChange, setShowPlanChange] = useState(false);
   const [projectChangeContractId, setProjectChangeContractId] = useState<string | null>(null);
@@ -1655,6 +1542,16 @@ const fixedPlans = useMemo(
   () => plans.filter((plan) => !plan.es_personalizado && plan.activo),
   [plans]
 );
+
+// Planes que el cliente puede comparar (fijos + personalizado) y precio de
+// partida real de la tabla maintenance_plans (antes eran literales: 4 y 149 €).
+const availablePlanCount = fixedPlans.length + (customPlan ? 1 : 0);
+const cheapestPlanDetail = (() => {
+  const priced = fixedPlans.filter((plan) => Number(plan.precio) > 0);
+  if (!priced.length) return "Consulta los planes disponibles";
+  const cheapest = priced.reduce((min, plan) => (Number(plan.precio) < Number(min.precio) ? plan : min));
+  return `Disponible desde ${formatCurrency(Number(cheapest.precio), cheapest.moneda || "EUR")}/mes`;
+})();
   const navigate = useCallback((path: string) => {
     setLocation(path);
   }, [setLocation]);
@@ -1679,11 +1576,11 @@ const fixedPlans = useMemo(
       if (!companyId) throw new Error("Tu usuario no está asociado a una empresa.");
 
       const [plansResult, contractsResult, invoicesResult, proposalResult, companyResult, fiscalResult, projectsResult, projectChangeRequestsResult, maintenanceIvaRequestResult] = await Promise.all([
-  supabase.from("maintenance_plans").select("*").eq("activo", true).order("precio", { ascending: true, nullsFirst: false }),
-  supabase.from("maintenance_contracts").select("*").order("created_at", { ascending: false }),
-  supabase.from("maintenance_invoices").select("*").order("fecha_emision", { ascending: false }),
+  supabase.from("maintenance_plans").select("*").eq("activo", true).eq("plan_kind", "maintenance").order("precio", { ascending: true, nullsFirst: false }),
+  supabase.from("maintenance_contracts").select("*").eq("contract_kind", "maintenance").order("created_at", { ascending: false }),
+  supabase.from("maintenance_invoices").select("*").eq("invoice_kind", "maintenance").order("fecha_emision", { ascending: false }),
   supabase.from("maintenance_custom_proposals").select("*").eq("company_id", companyId).order("created_at", { ascending: false }).limit(1).maybeSingle(),
-  supabase.from("companies").select("*").eq("id", companyId).maybeSingle(),
+  supabase.from("companies").select("id, legal_name, company_name, cif_vat, address, postal_code, city, province, country").eq("id", companyId).maybeSingle(),
 
 // solicitudes de cambio de empresa y datos fiscales
 supabase
@@ -1895,15 +1792,16 @@ setProposalAcknowledged(
   plan: Plan,
   projectId?: string | null,
   acceptGeneralConditions = false,
-  acceptSpecificConditions = false
+  acceptSpecificConditions = false,
+  acceptDpa = false
 ) => {
     if (!fiscalComplete) {
       toast.error("Completa los datos fiscales de la empresa antes de contratar un plan de mantenimiento.");
       return;
     }
-if (!acceptGeneralConditions || !acceptSpecificConditions) {
+if (!acceptGeneralConditions || !acceptSpecificConditions || !acceptDpa) {
   toast.error(
-    "Debes aceptar las condiciones generales y particulares del mantenimiento."
+    "Debes aceptar las condiciones generales, las particulares y el acuerdo de encargo del tratamiento."
   );
   return;
 }
@@ -1938,6 +1836,7 @@ if (!projectId) {
   ...(projectId ? { project_id: projectId } : {}),
   accept_general_conditions: acceptGeneralConditions,
   accept_specific_conditions: acceptSpecificConditions,
+  ...maintenanceLegalPayload(acceptDpa),
   success_url: `${window.location.origin}/area-cliente/mantenimiento?checkout=success`,
   cancel_url: `${window.location.origin}/area-cliente/mantenimiento?checkout=cancelled`,
 });
@@ -2596,6 +2495,7 @@ if (!projectId) {
   );
   setAcceptGeneralConditions(false);
   setAcceptSpecificConditions(false);
+  setAcceptDpa(false);
   setCustomCheckoutProjectPickerOpen(true);
   return;
 }
@@ -2609,9 +2509,9 @@ if (!projectId) {
     toast.error("El proyecto seleccionado ya tiene un mantenimiento activo.");
     return;
   }
-if (!acceptGeneralConditions || !acceptSpecificConditions) {
+if (!acceptGeneralConditions || !acceptSpecificConditions || !acceptDpa) {
   toast.error(
-    "Debes aceptar las condiciones generales y particulares del mantenimiento."
+    "Debes aceptar las condiciones generales, las particulares y el acuerdo de encargo del tratamiento."
   );
   return;
 }
@@ -2627,6 +2527,7 @@ if (!acceptGeneralConditions || !acceptSpecificConditions) {
           project_id: projectId,
           accept_general_conditions: acceptGeneralConditions,
 accept_specific_conditions: acceptSpecificConditions,
+  ...maintenanceLegalPayload(acceptDpa),
           success_url: `${window.location.origin}/area-cliente/mantenimiento?checkout=success&custom_proposal=${proposal.id}`,
           cancel_url: `${window.location.origin}/area-cliente/mantenimiento?checkout=cancelled&custom_proposal=${proposal.id}`,
         },
@@ -2650,9 +2551,9 @@ accept_specific_conditions: acceptSpecificConditions,
 };
   if (authLoading || (loading && !customRoute)) {
     return (
-      <div className="min-h-screen bg-[#FBFCFE]">
+      <div className="min-h-screen bg-canvas">
         <div className="flex min-h-screen items-center justify-center">
-          <Loader2 className="h-7 w-7 animate-spin text-[#173B8F]" />
+          <Loader2 className="h-7 w-7 animate-spin text-brand-ink" />
         </div>
       </div>
     );
@@ -2671,13 +2572,15 @@ accept_specific_conditions: acceptSpecificConditions,
   plan,
   projectId,
   acceptGeneralConditions,
-  acceptSpecificConditions
+  acceptSpecificConditions,
+  acceptDpa
 ) =>
   void startCheckout(
     plan,
     projectId,
     acceptGeneralConditions,
-    acceptSpecificConditions
+    acceptSpecificConditions,
+    acceptDpa
   )
 }
         onRequestPlanChange={(plan, projectId) => {
@@ -2731,7 +2634,7 @@ accept_specific_conditions: acceptSpecificConditions,
   }
 
   return (
-    <div className="min-h-screen bg-[#FBFCFE] text-[#26344A]">
+    <div className="min-h-screen bg-canvas text-ink">
       <ClientAreaSidebar
         isOpen={sidebarOpen}
         onToggle={() => setSidebarOpen((value) => !value)}
@@ -2740,41 +2643,45 @@ accept_specific_conditions: acceptSpecificConditions,
         onLogout={handleLogout}
       />
 
-      <main className={[
-        sidebarOpen ? "ml-[62px] lg:ml-[236px]" : "ml-[62px]",
+      <div className={[
+        "",
         "[scrollbar-gutter:stable]",
       ].join(" ")}>
-        <ClientFloatingActions />
+        {/* Calendario y notificaciones: ahora en la barra superior (ClientShell) */}
 
-        <div className="mx-auto max-w-[1380px] px-5 pb-20 pt-10 sm:px-8 lg:px-12">
-          <section className="mb-8 border-b border-[#E6EAF0] pb-8">
+        <div className="m-page mx-auto w-full max-w-[1320px] px-4 pb-10 pt-6 sm:px-6 sm:pt-8 lg:px-10 lg:pb-16 lg:pt-10">
+          <section className="mb-6 sm:mb-8">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
               <div>
-                <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#7C8797]">Área de Cliente</p>
-                <h1 className="text-2xl font-semibold tracking-tight text-[#182A45] sm:text-3xl">Mantenimiento</h1>
-                <p className="mt-1.5 max-w-3xl text-sm leading-6 text-[#718096]">Consulta tu plan, contrato, alcance cubierto, proyectos, facturación y opciones de gestión del mantenimiento.</p>
+                <p className="mb-1 m-mono text-ink-muted">Área de Cliente</p>
+                <h1 className="m-page-title">Mantenimiento</h1>
+                <p className="mt-1.5 max-w-3xl text-sm leading-6 text-ink-muted">Consulta tu plan, contrato, alcance cubierto, proyectos, facturación y opciones de gestión del mantenimiento.</p>
               </div>
-              <button type="button" onClick={() => void loadData()} className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-[#DCE2E9] bg-white px-4 text-[12px] font-semibold text-[#526174] hover:bg-[#F7F9FB]"><RefreshCw className="h-3.5 w-3.5" /> Actualizar</button>
+              <button type="button" onClick={() => { void loadData(); void serviceOverview.reload(); }} className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-line-subtle bg-surface px-4 text-[12px] font-semibold text-ink-2 hover:bg-surface-2"><RefreshCw className="h-3.5 w-3.5" /> Actualizar</button>
             </div>
           </section>
 
           {error ? <ErrorState error={error} onRetry={() => void loadData()} /> : (
             <>
-              <section className="mb-10 grid grid-cols-2 divide-x divide-y divide-[#E5E9EF] border-y border-[#E5E9EF] bg-white/40 lg:grid-cols-4 lg:divide-y-0">
+              <section className="m-reveal mb-10 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
                 <StatCell label="Estado" value={activeContracts.length ? `${activeContracts.length} activo${activeContracts.length === 1 ? "" : "s"}` : "Sin plan"} detail={activeContracts.length === 1 ? (plans.find((plan) => plan.id === activeContracts[0]?.plan_id)?.nombre || activeContracts[0]?.nombre_plan || "Mantenimiento") : activeContracts.length > 1 ? "Varios proyectos" : "No contratado"} icon={CheckCircle2} active={activeContracts.length > 0} />
-                <StatCell label="Cuota mensual" value={activeContracts.length ? formatCurrency(activeContracts.reduce((sum, contract) => sum + Number(contract.agreed_monthly_price ?? contract.precio ?? 0), 0), activeContracts[0]?.moneda || "EUR") : "—"} detail={activeContracts.length ? `${activeContracts.length} contrato${activeContracts.length === 1 ? "" : "s"}` : "Disponible desde 149 €/mes"} icon={CreditCard} active={activeContracts.length > 0} />
+                <StatCell label="Cuota mensual" value={activeContracts.length ? activeContracts.reduce((sum, contract) => sum + Number(contract.agreed_monthly_price ?? contract.precio ?? 0), 0) : "—"} format={(amount) => formatCurrency(amount, activeContracts[0]?.moneda || "EUR")} lead={activeContracts.length > 0} detail={activeContracts.length ? `${activeContracts.length} contrato${activeContracts.length === 1 ? "" : "s"}` : cheapestPlanDetail} icon={CreditCard} active={activeContracts.length > 0} />
                 <StatCell label="Documentos de factura" value={invoiceOnlyDocuments.length} detail={invoiceOnlyDocuments.length === 1 ? "Documento de factura" : "Documentos de factura"} icon={Receipt} active={invoiceOnlyDocuments.length > 0} />
-                <StatCell label="Planes disponibles" value={4} detail="Haz clic para ver los planes disponibles" icon={Wrench} onClick={() => navigate("/area-cliente/mantenimiento/planes")} />
+                <StatCell label="Planes disponibles" value={availablePlanCount} detail="Compáralos y elige el tuyo" icon={Wrench} onClick={() => navigate("/area-cliente/mantenimiento/planes")} />
               </section>
+
+              {/* 242: hosting (cuota por empresa, avisos, método de pago y bajas). Visible con o sin mantenimiento. */}
+              {(activeContracts.length === 0 || maintenanceSection === "overview") && <ClientHostingCard />}
 
               {activeContracts.length > 0 && (
                 <nav
                   aria-label="Secciones de mantenimiento"
-                  className="mb-10 overflow-hidden rounded-[16px] border border-[#E1E7EE] bg-white"
+                  className="mb-10 overflow-hidden rounded-2xl border border-line-subtle bg-surface"
                 >
-                  <div className="grid grid-cols-3">
+                  <div className="grid grid-cols-2 gap-1 p-1.5 sm:grid-cols-4">
                     {[
                       { key: "overview" as const, label: "Mantenimiento" },
+                      { key: "followup" as const, label: "Seguimiento" },
                       { key: "billing" as const, label: "Pagos y facturación" },
                       { key: "fiscal" as const, label: "Datos fiscales" },
                     ].map((item) => {
@@ -2784,11 +2691,12 @@ accept_specific_conditions: acceptSpecificConditions,
                           key={item.key}
                           type="button"
                           onClick={() => setMaintenanceSection(item.key)}
+                          aria-pressed={active}
                           className={[
-                            "relative flex min-h-[52px] items-center justify-center border-b-2 px-3 py-3 text-center text-[12px] font-semibold transition-colors sm:text-[13px]",
+                            "relative flex min-h-11 items-center justify-center rounded-[10px] px-2 py-2 text-center text-[12px] font-medium leading-tight transition-colors sm:text-[14px]",
                             active
-                              ? "border-[#173B8F] bg-[#F8FAFC] text-[#173B8F]"
-                              : "border-transparent text-[#718096] hover:bg-[#F8FAFC] hover:text-[#173B8F]",
+                              ? "bg-brand-soft text-brand-ink"
+                              : "text-ink-muted hover:bg-surface-2 hover:text-ink",
                           ].join(" ")}
                         >
                           {item.label}
@@ -2805,7 +2713,7 @@ accept_specific_conditions: acceptSpecificConditions,
                     eyebrow="Propuesta personalizada"
                     title="Historial de contratación personalizada"
                     action={
-                      <span className={["rounded-full border px-2.5 py-1 text-[10px] font-semibold", statusPill(proposal.status)].join(" ")}>
+                      <span className={["rounded-full border px-2.5 py-1 text-xs font-semibold", statusPill(proposal.status)].join(" ")}>
                         {proposalStatusLabel(proposal.status)}
                       </span>
                     }
@@ -2824,8 +2732,8 @@ accept_specific_conditions: acceptSpecificConditions,
                         <InfoRow label="Tiempo de respuesta solicitado" value={proposal.tiempo_respuesta_deseado || "—"} />
                       </div>
 
-                      <div className="border-t border-[#E9EDF2] py-4">
-                        <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[#8A95A5]">Solicitud del cliente</p>
+                      <div className="border-t border-line-subtle py-4">
+                        <p className="m-mono text-ink-muted">Solicitud del cliente</p>
                         <div className="mt-3 space-y-0">
                           <InfoRow label="Necesidad" value={proposal.descripcion_necesidad || "—"} />
                           <InfoRow label="Objetivos" value={proposal.objetivos || "—"} />
@@ -2839,18 +2747,18 @@ accept_specific_conditions: acceptSpecificConditions,
                       </div>
 
                       {proposal.status === "clarification_requested" && proposal.clarification_message && (
-                        <div className="border-t border-[#E9EDF2] py-4">
-                          <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[#8A95A5]">Información solicitada por Modira</p>
-                          <p className="mt-2 whitespace-pre-wrap text-[13px] leading-6 text-[#526174]">{proposal.clarification_message}</p>
+                        <div className="border-t border-line-subtle py-4">
+                          <p className="m-mono text-ink-muted">Información solicitada por Modira</p>
+                          <p className="mt-2 whitespace-pre-wrap text-[13px] leading-6 text-ink-2">{proposal.clarification_message}</p>
 
                           <div className="mt-5">
                             <label className="block">
-                              <span className="mb-2 block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#7C8797]">Tu respuesta</span>
+                              <span className="mb-2 block m-mono text-ink-muted">Tu respuesta</span>
                               <textarea
                                 value={clarificationResponse}
                                 onChange={(e) => setClarificationResponse(e.target.value)}
                                 disabled={clarificationSaving}
-                                className="min-h-[130px] w-full resize-y border border-[#DCE2E9] bg-[#FBFCFE] px-3.5 py-3 text-[13px] leading-5 text-[#344054] outline-none focus:border-[#173B8F] focus:ring-1 focus:ring-[#173B8F] disabled:cursor-not-allowed disabled:bg-[#F6F8FA]"
+                                className="min-h-[130px] w-full resize-y border border-line-subtle bg-surface-2 px-3.5 py-3 text-[13px] leading-5 text-ink outline-none focus:border-brand focus:ring-1 focus:ring-brand disabled:cursor-not-allowed disabled:bg-surface-2"
                                 placeholder="Escribe aquí la información adicional que quieres enviar a Modira."
                               />
                             </label>
@@ -2859,7 +2767,7 @@ accept_specific_conditions: acceptSpecificConditions,
                                 type="button"
                                 onClick={() => void submitClarificationResponse()}
                                 disabled={clarificationSaving || !clarificationResponse.trim()}
-                                className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#173B8F] px-4 text-[12px] font-semibold text-white hover:bg-[#102F78] disabled:cursor-not-allowed disabled:opacity-60"
+                                className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-brand px-4 text-[12px] font-semibold text-on-brand hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-60"
                               >
                                 {clarificationSaving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ArrowRight className="h-3.5 w-3.5" />}
                                 Enviar información a Modira
@@ -2868,17 +2776,17 @@ accept_specific_conditions: acceptSpecificConditions,
                           </div>
 
                           {proposal.response_notes && (
-                            <div className="mt-5 border-t border-[#E9EDF2] pt-4">
-                              <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[#8A95A5]">Última respuesta enviada</p>
-                              <p className="mt-2 whitespace-pre-wrap text-[13px] leading-6 text-[#526174]">{proposal.response_notes}</p>
+                            <div className="mt-5 border-t border-line-subtle pt-4">
+                              <p className="m-mono text-ink-muted">Última respuesta enviada</p>
+                              <p className="mt-2 whitespace-pre-wrap text-[13px] leading-6 text-ink-2">{proposal.response_notes}</p>
                             </div>
                           )}
                         </div>
                       )}
 
                       {proposal.status === "quoted" && (
-                        <div className="border-t border-[#E9EDF2] py-4">
-                          <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[#8A95A5]">Condiciones propuestas por Modira</p>
+                        <div className="border-t border-line-subtle py-4">
+                          <p className="m-mono text-ink-muted">Condiciones propuestas por Modira</p>
                           <div className="mt-3 grid gap-x-8 sm:grid-cols-2">
                             <InfoRow label="Cuota mensual" value={proposal.quoted_monthly_price != null ? formatCurrency(proposal.quoted_monthly_price, proposal.quoted_currency) : "—"} />
                             <InfoRow label="Horas mensuales" value={proposal.quoted_hours_monthly ? `${proposal.quoted_hours_monthly} h/mes` : "A medida"} />
@@ -2890,26 +2798,26 @@ accept_specific_conditions: acceptSpecificConditions,
                             <InfoRow label="Validez" value={formatDate(proposal.quoted_valid_until)} />
                           </div>
                           <div className="mt-4">
-                            <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[#8A95A5]">Descripción</p>
-                            <p className="mt-2 whitespace-pre-wrap text-[13px] leading-6 text-[#526174]">{proposal.quoted_description || "—"}</p>
+                            <p className="m-mono text-ink-muted">Descripción</p>
+                            <p className="mt-2 whitespace-pre-wrap text-[13px] leading-6 text-ink-2">{proposal.quoted_description || "—"}</p>
                           </div>
                           {proposal.quoted_terms && (
                             <div className="mt-4">
-                              <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[#8A95A5]">Condiciones</p>
-                              <p className="mt-2 whitespace-pre-wrap text-[13px] leading-6 text-[#526174]">{proposal.quoted_terms}</p>
+                              <p className="m-mono text-ink-muted">Condiciones</p>
+                              <p className="mt-2 whitespace-pre-wrap text-[13px] leading-6 text-ink-2">{proposal.quoted_terms}</p>
                             </div>
                           )}
                         </div>
                       )}
 
                      {proposal.status === "accepted" && !proposal.maintenance_contract_id && (
-  <div className="border-t border-[#E9EDF2] py-5">
+  <div className="border-t border-line-subtle py-5">
     <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
       <div>
-        <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[#247A49]">
+        <p className="m-mono text-success">
           Propuesta aceptada
         </p>
-        <p className="mt-1 text-[12px] leading-5 text-[#718096]">
+        <p className="mt-1 text-[12px] leading-5 text-ink-muted">
           Has aceptado la propuesta. Puedes contratar el mantenimiento cuando quieras.
         </p>
       </div>
@@ -2918,7 +2826,7 @@ accept_specific_conditions: acceptSpecificConditions,
   type="button"
   onClick={() => void acceptAndCheckout()}
   disabled={customCheckoutLoading}
-  className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg bg-[#173B8F] px-4 text-[11px] font-semibold text-white hover:bg-[#102F78] disabled:cursor-not-allowed disabled:opacity-60"
+  className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg bg-brand px-4 text-xs font-semibold text-on-brand hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-60"
 >
   {customCheckoutLoading ? (
     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -2951,7 +2859,7 @@ accept_specific_conditions: acceptSpecificConditions,
     "document_acknowledged",
   ].includes(type);
 }).length ? (
-                          <div className="divide-y divide-[#E9EDF2]">
+                          <div className="divide-y divide-line-subtle">
                            {proposalEvents
   .filter((event) => {
     const type = normalize(event.event_type || event.status_to || "");
@@ -2972,11 +2880,11 @@ accept_specific_conditions: acceptSpecificConditions,
                               .map((event) => (
                                 <div key={event.id} className="py-4 first:pt-1 last:pb-1">
                                   <div className="flex items-start justify-between gap-3">
-                                    <p className="text-[12px] font-semibold text-[#344054]">{proposalEventLabel(event)}</p>
-                                    <span className="shrink-0 text-[10px] text-[#8A95A5]">{formatCompactDate(event.created_at)}</span>
+                                    <p className="text-[12px] font-semibold text-ink">{proposalEventLabel(event)}</p>
+                                    <span className="shrink-0 text-xs text-ink-muted">{formatCompactDate(event.created_at)}</span>
                                   </div>
                                   {(event.message || event.notes) && (
-                                    <p className="mt-2 whitespace-pre-wrap text-[12px] leading-5 text-[#718096]">{event.message || event.notes}</p>
+                                    <p className="mt-2 whitespace-pre-wrap text-[12px] leading-5 text-ink-muted">{event.message || event.notes}</p>
                                   )}
                                 </div>
                               ))}
@@ -2988,14 +2896,14 @@ accept_specific_conditions: acceptSpecificConditions,
 
                       <DetailBox title="Documentación de la propuesta" icon={FileText}>
                         {proposalDocuments.length ? (
-                          <div className="divide-y divide-[#E9EDF2]">
+                          <div className="divide-y divide-line-subtle">
                             {proposalDocuments.map((document) => (
                               <div key={document.id} className="flex items-center justify-between gap-3 py-4 first:pt-1 last:pb-1">
                                 <div className="min-w-0">
-                                  <p className="text-[12px] font-semibold text-[#344054]">Propuesta PDF · v{document.version}</p>
-                                  <p className="mt-1 text-[10px] text-[#8A95A5]">{formatCompactDate(document.published_at || document.document_uploaded_at || document.created_at)}</p>
+                                  <p className="text-[12px] font-semibold text-ink">Propuesta PDF · v{document.version}</p>
+                                  <p className="mt-1 text-xs text-ink-muted">{formatCompactDate(document.published_at || document.document_uploaded_at || document.created_at)}</p>
                                 </div>
-                                <button type="button" onClick={() => void downloadCustomProposalDocument(document)} className="inline-flex h-9 shrink-0 items-center gap-2 rounded-lg border border-[#DCE2E9] px-3 text-[11px] font-semibold text-[#173B8F] hover:bg-[#F7F9FB]">
+                                <button type="button" onClick={() => void downloadCustomProposalDocument(document)} className="inline-flex h-9 shrink-0 items-center gap-2 rounded-lg border border-line-subtle px-3 text-xs font-semibold text-brand-ink hover:bg-surface-2">
                                   <FileText className="h-3.5 w-3.5" /> Descargar PDF
                                 </button>
                               </div>
@@ -3006,19 +2914,19 @@ accept_specific_conditions: acceptSpecificConditions,
                         )}
                         {proposal?.status === "quoted" && proposal.current_document_id && (
   <>
-    <div className="border-t border-[#E9EDF2] py-4">
+    <div className="border-t border-line-subtle py-4">
       <label className="flex items-start gap-3">
         <input
           type="checkbox"
           checked={proposalAcknowledged}
           disabled={proposalAcknowledged || proposalAcknowledging}
           onChange={() => void acknowledgeCustomProposalDocument()}
-          className="mt-0.5 h-4 w-4 rounded border-[#C8D0DA] text-[#173B8F]"
+          className="mt-0.5 h-4 w-4 rounded border-line text-brand-ink"
         />
 
-        <span className="text-[12px] leading-5 text-[#526174]">
+        <span className="text-[12px] leading-5 text-ink-2">
   Marcando la casilla declaro que he leído el PDF adjunto de la propuesta y acepto sus condiciones.
-  <span className="mt-1 block text-[11px] leading-5 text-[#8A95A5]">
+  <span className="mt-1 block text-xs leading-5 text-ink-muted">
     La aceptación de esta propuesta no implica la contratación del servicio de mantenimiento.
     La contratación podrá realizarse posteriormente, cuando lo desees, desde esta misma área.
   </span>
@@ -3026,18 +2934,18 @@ accept_specific_conditions: acceptSpecificConditions,
       </label>
 
       {proposalAcknowledged && (
-        <p className="mt-2 text-[11px] font-medium text-[#247A49]">
+        <p className="mt-2 text-xs font-medium text-success">
           Documento leído y aceptación registrada.
         </p>
       )}
     </div>
 
-    <div className="border-t border-[#E9EDF2] py-4 flex justify-end">
+    <div className="border-t border-line-subtle py-4 flex justify-end">
       <button
         type="button"
         onClick={() => void acceptCustomProposal()}
         disabled={!proposalAcknowledged}
-        className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#173B8F] px-4 text-[11px] font-semibold text-white hover:bg-[#102F78] disabled:cursor-not-allowed disabled:opacity-50"
+        className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-brand px-4 text-xs font-semibold text-on-brand hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
       >
         <CheckCircle2 className="h-3.5 w-3.5" />
         Aceptar propuesta
@@ -3053,7 +2961,12 @@ accept_specific_conditions: acceptSpecificConditions,
 
               {activeContracts.length > 0 && maintenanceSection === "overview" && (
                 <section className="mb-10">
-                  <SectionTitle eyebrow="Proyectos con mantenimiento" title="Mantenimiento contratado por proyecto" action={<span className="text-[11px] text-[#8A95A5]">{activeContracts.length} contrato{activeContracts.length === 1 ? "" : "s"}</span>} />
+                  <SectionTitle eyebrow="Proyectos con mantenimiento" title="Mantenimiento contratado por proyecto" action={<span className="text-xs text-ink-muted">{activeContracts.length} contrato{activeContracts.length === 1 ? "" : "s"}</span>} />
+                  {projectsWithMaintenance.every((project) => !project.contract) ? (
+                    <p className="rounded-2xl border border-dashed border-line px-5 py-6 text-sm text-ink-muted">
+                      Tu contrato aún no tiene proyectos vinculados. Cuando Modira lo asocie a un proyecto, aparecerá aquí con su alcance.
+                    </p>
+                  ) : null}
                   <div className="grid gap-5 lg:grid-cols-2">
                     {projectsWithMaintenance.filter((project) => project.contract).map((project) => {
   const contract = project.contract as Contract;
@@ -3070,21 +2983,21 @@ accept_specific_conditions: acceptSpecificConditions,
     {projectChangeRequest && (
       <div className="group relative flex items-center">
       <div className="flex items-center gap-1.5 cursor-help">
-  <div className="flex h-5 w-5 items-center justify-center rounded-full border border-[#E5DCC0] bg-[#FFFBF1] text-[#735D2B]">
+  <div className="flex h-5 w-5 items-center justify-center rounded-full border border-line bg-warning-bg text-warning">
     <Info className="h-3.5 w-3.5" strokeWidth={2.2} />
   </div>
 
-  <span className="text-[10px] font-semibold text-[#735D2B]">
+  <span className="text-xs font-semibold text-warning">
     Cambio de proyecto próximo
   </span>
 </div>
 
-        <div className="pointer-events-none absolute left-0 top-7 z-[100] w-[310px] rounded-xl border border-[#E5DCC0] bg-[#FFFBF1] p-3 opacity-0 shadow-[0_8px_25px_rgba(24,42,69,0.12)] transition-opacity duration-150 group-hover:opacity-100">
-          <p className="text-[11px] font-semibold text-[#735D2B]">
+        <div className="pointer-events-none absolute left-0 top-7 z-[100] w-[min(310px,calc(100vw-2rem))] rounded-xl border border-line bg-warning-bg p-3 opacity-0 shadow-lg transition-opacity duration-150 group-hover:opacity-100">
+          <p className="text-xs font-semibold text-warning">
             Cambio de proyecto
           </p>
 
-          <p className="mt-1 text-[11px] leading-5 text-[#735D2B]">
+          <p className="mt-1 text-xs leading-5 text-warning">
             {normalize(projectChangeRequest.status) === "pending"
               ? `Has solicitado trasladar este mantenimiento al proyecto "${getProjectChangeRequestProjectName(
                   projectChangeRequest.requested_project_id
@@ -3097,7 +3010,7 @@ accept_specific_conditions: acceptSpecificConditions,
           {normalize(projectChangeRequest.status) === "approved" &&
             (contract.pending_project_change_effective_at ||
               projectChangeRequest.effective_at) && (
-              <p className="mt-2 text-[11px] font-semibold text-[#735D2B]">
+              <p className="mt-2 text-xs font-semibold text-warning">
                 Aplicación:
                 {" "}
                 {formatDate(
@@ -3115,7 +3028,7 @@ accept_specific_conditions: acceptSpecificConditions,
   action={
     <span
       className={[
-        "rounded-full border px-2.5 py-1 text-[10px] font-semibold",
+        "rounded-full border px-2.5 py-1 text-xs font-semibold",
         statusPill(contract.estado || ""),
       ].join(" ")}
     >
@@ -3136,8 +3049,9 @@ accept_specific_conditions: acceptSpecificConditions,
         contract.moneda || "EUR"
       )}
     />
-<div className="relative">
-  <div className="flex items-center gap-1.5">
+<div className="relative border-b border-line-subtle pb-3.5 [&>div>div:first-child]:border-b-0">
+  {/* Apilado: dato, enlace y ayuda en filas propias (en fila se montaban). */}
+  <div className="flex flex-col items-stretch">
     <InfoRow
       label="IVA aplicado"
       value={
@@ -3146,7 +3060,7 @@ accept_specific_conditions: acceptSpecificConditions,
           : "No aplicado"
       }
     />
-<div className="mt-3">
+<div className="-mt-1 flex items-center gap-2">
   <button
     type="button"
     onClick={() => {
@@ -3159,7 +3073,7 @@ accept_specific_conditions: acceptSpecificConditions,
       setIvaRequestMessage("");
       setIvaRequestOpen(true);
     }}
-    className="text-[11px] font-semibold text-[#173B8F] hover:underline"
+    className="text-xs font-semibold text-brand-ink hover:underline"
   >
     Solicitar cambio de IVA
   </button>
@@ -3169,24 +3083,24 @@ accept_specific_conditions: acceptSpecificConditions,
     className={[
       "mt-3 rounded-lg border px-3 py-2.5",
       maintenanceIvaRequest.status === "pending"
-        ? "border-[#E5DCC0] bg-[#FFFBF1]"
+        ? "border-line bg-warning-bg"
         : maintenanceIvaRequest.status === "approved"
-          ? "border-[#D7E6DB] bg-[#F5FAF6]"
+          ? "border-line bg-surface-2"
           : maintenanceIvaRequest.status === "rejected"
-            ? "border-[#E8D5D5] bg-[#FFF7F7]"
-            : "border-[#E1E7EE] bg-[#F8FAFC]",
+            ? "border-line bg-danger-bg"
+            : "border-line-subtle bg-surface-2",
     ].join(" ")}
   >
     <p
       className={[
-        "text-[11px] font-semibold",
+        "text-xs font-semibold",
         maintenanceIvaRequest.status === "pending"
-          ? "text-[#9A8050]"
+          ? "text-warning"
           : maintenanceIvaRequest.status === "approved"
-            ? "text-[#5E9470]"
+            ? "text-success"
             : maintenanceIvaRequest.status === "rejected"
-              ? "text-[#A05A5A]"
-              : "text-[#667386]",
+              ? "text-danger"
+              : "text-ink-2",
       ].join(" ")}
     >
       {maintenanceIvaRequest.status === "pending"
@@ -3200,33 +3114,36 @@ accept_specific_conditions: acceptSpecificConditions,
 
     {maintenanceIvaRequest.status === "rejected" &&
       maintenanceIvaRequest.worker_notes && (
-        <p className="mt-1 text-[11px] leading-5 text-[#718096]">
+        <p className="mt-1 text-xs leading-5 text-ink-muted">
           Motivo: {maintenanceIvaRequest.worker_notes}
         </p>
       )}
 
     {maintenanceIvaRequest.status === "approved" && (
-      <p className="mt-1 text-[11px] leading-5 text-[#718096]">
+      <p className="mt-1 text-xs leading-5 text-ink-muted">
         El tratamiento fiscal del contrato se ha actualizado.
       </p>
     )}
   </div>
 )}
 
-    <div className="group relative mt-4">
-      <Info className="h-3.5 w-3.5 cursor-help text-[#173B8F]" />
+    <div className="group relative mt-2 self-start" tabIndex={0} aria-label="Tratamiento fiscal: el IVA mostrado corresponde a la configuración fiscal de tu empresa en Modira. Si debería aplicarse otro, contacta con Modira antes de pagar.">
+      <span className="inline-flex items-center gap-1.5 text-xs text-ink-muted">
+        <Info className="h-3.5 w-3.5 cursor-help text-brand-ink" aria-hidden="true" />
+        Cómo se calcula
+      </span>
 
-      <div className="pointer-events-none absolute left-1/2 top-6 z-[100] w-[300px] -translate-x-1/2 rounded-xl border border-[#DCE2E9] bg-white p-3 opacity-0 shadow-[0_8px_25px_rgba(24,42,69,0.12)] transition-opacity duration-150 group-hover:opacity-100">
-        <p className="text-[11px] font-semibold text-[#344054]">
+      <div aria-hidden="true" className="pointer-events-none absolute left-0 top-6 z-[100] w-[min(300px,calc(100vw-2rem))] rounded-xl border border-line-subtle bg-surface p-3 opacity-0 shadow-lg transition-opacity duration-150 group-hover:opacity-100 group-focus:opacity-100">
+        <p className="text-xs font-semibold text-ink">
           Tratamiento fiscal
         </p>
 
-        <p className="mt-1 text-[11px] leading-5 text-[#667386]">
+        <p className="mt-1 text-xs leading-5 text-ink-2">
           El IVA mostrado corresponde a la configuración fiscal establecida
           para tu empresa en Modira.
         </p>
 
-        <p className="mt-2 text-[11px] leading-5 text-[#667386]">
+        <p className="mt-2 text-xs leading-5 text-ink-2">
           Si consideras que debería aplicarse un tratamiento fiscal diferente,
           contacta con Modira antes de realizar el pago.
         </p>
@@ -3234,14 +3151,30 @@ accept_specific_conditions: acceptSpecificConditions,
     </div>
   </div>
 </div>
-    <InfoRow
-      label="Próxima renovación"
-      value={
-        contract.current_period_end
-          ? formatDate(contract.current_period_end)
-          : "—"
-      }
-    />
+    {(() => {
+      const renewal = contractRenewalInfo(contract);
+      return (
+        <InfoRow
+          label={renewal.label}
+          value={
+            renewal.kind === "none" ? (
+              "—"
+            ) : renewal.kind === "renews" ? (
+              formatDate(renewal.date)
+            ) : (
+              <span className="flex flex-col gap-0.5 @[340px]:items-end">
+                <span>
+                  {renewal.kind === "pending"
+                    ? `Último periodo registrado hasta ${formatDate(renewal.date)}`
+                    : formatDate(renewal.date)}
+                </span>
+                <span className="text-[12px] font-normal text-ink-muted">{renewal.note}</span>
+              </span>
+            )
+          }
+        />
+      );
+    })()}
 
     <InfoRow
       label="Día de renovación"
@@ -3258,7 +3191,7 @@ accept_specific_conditions: acceptSpecificConditions,
 
   return (
       <>
-        <div className="mt-5 flex flex-wrap gap-2">
+        <div className="mb-5 mt-5 flex flex-wrap gap-2">
           <button
             type="button"
             onClick={() => {
@@ -3266,7 +3199,7 @@ accept_specific_conditions: acceptSpecificConditions,
               setPlanChangeContractId(contract.id);
               setShowPlanChange(true);
             }}
-            className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#DCE2E9] px-4 text-[11px] font-semibold text-[#173B8F] hover:bg-[#F7F9FB]"
+            className="inline-flex h-10 items-center gap-2 rounded-xl border border-line-subtle px-4 text-xs font-semibold text-brand-ink hover:bg-surface-2"
           >
             Cambiar plan
           </button>
@@ -3282,7 +3215,7 @@ accept_specific_conditions: acceptSpecificConditions,
               hasPendingProjectChange ||
               Boolean(contract.cancel_at_period_end)
             }
-            className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#DCE2E9] px-4 text-[11px] font-semibold text-[#173B8F] hover:bg-[#F7F9FB] disabled:opacity-50"
+            className="inline-flex h-10 items-center gap-2 rounded-xl border border-line-subtle px-4 text-xs font-semibold text-brand-ink hover:bg-surface-2 disabled:opacity-50"
           >
             Cambiar proyecto
           </button>
@@ -3294,7 +3227,7 @@ accept_specific_conditions: acceptSpecificConditions,
               setShowCancelConfirm(true);
             }}
             disabled={Boolean(contract.cancel_at_period_end)}
-            className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#DCE2E9] px-4 text-[11px] font-semibold text-[#4B3E57] hover:bg-[#F7F9FB] disabled:opacity-50"
+            className="inline-flex h-10 items-center gap-2 rounded-xl border border-line-subtle px-4 text-xs font-semibold text-ink hover:bg-surface-2 disabled:opacity-50"
           >
             Cancelar
           </button>
@@ -3316,7 +3249,7 @@ accept_specific_conditions: acceptSpecificConditions,
                   <SectionTitle
                     eyebrow="Planes contratados"
                     title="Características de tus planes de mantenimiento"
-                    action={<span className="text-[11px] text-[#8A95A5]">Un recuadro por plan contratado</span>}
+                    action={<span className="text-xs text-ink-muted">Un recuadro por plan contratado</span>}
                   />
 
                   <div className="grid gap-5 lg:grid-cols-2 xl:grid-cols-3">
@@ -3342,14 +3275,14 @@ accept_specific_conditions: acceptSpecificConditions,
                                 <InfoRow label="Periodo" value={plan.periodicidad || "Mensual"} />
                               </div>
 
-                              <div className="border-t border-[#E9EDF2] py-4">
-                                <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[#8A95A5]">Incluye este plan</p>
-                                <p className="mt-2 text-[13px] leading-6 text-[#526174]">{coverage?.summary || plan.descripcion || "Cobertura definida en el contrato."}</p>
+                              <div className="border-t border-line-subtle py-4">
+                                <p className="m-mono text-ink-muted">Incluye este plan</p>
+                                <p className="mt-2 text-[13px] leading-6 text-ink-2">{coverage?.summary || plan.descripcion || "Cobertura definida en el contrato."}</p>
                                 {coverage?.benefits?.length ? (
                                   <ul className="mt-3 space-y-2">
                                     {coverage.benefits.map((benefit) => (
-                                      <li key={benefit} className="flex items-start gap-2 text-[12px] text-[#526174]">
-                                        <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#247A49]" strokeWidth={2} />
+                                      <li key={benefit} className="flex items-start gap-2 text-[12px] text-ink-2">
+                                        <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-success" strokeWidth={2} />
                                         {benefit}
                                       </li>
                                     ))}
@@ -3357,12 +3290,12 @@ accept_specific_conditions: acceptSpecificConditions,
                                 ) : null}
                               </div>
 
-                              <div className="border-t border-[#E9EDF2] py-4">
-                                <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[#8A95A5]">Proyecto{uniqueProjects.length === 1 ? "" : "s"} asociado{uniqueProjects.length === 1 ? "" : "s"}</p>
+                              <div className="border-t border-line-subtle py-4">
+                                <p className="m-mono text-ink-muted">Proyecto{uniqueProjects.length === 1 ? "" : "s"} asociado{uniqueProjects.length === 1 ? "" : "s"}</p>
                                 <div className="mt-2 space-y-1.5">
                                   {(uniqueProjects.length ? uniqueProjects : ["Proyecto asociado"]).map((projectName) => (
-                                    <div key={projectName} className="flex items-center gap-2 text-[13px] font-medium text-[#344054]">
-                                      <BriefcaseBusiness className="h-3.5 w-3.5 shrink-0 text-[#173B8F]" strokeWidth={1.8} />
+                                    <div key={projectName} className="flex items-center gap-2 text-[13px] font-medium text-ink">
+                                      <BriefcaseBusiness className="h-3.5 w-3.5 shrink-0 text-brand-ink" strokeWidth={1.8} />
                                       {projectName}
                                     </div>
                                   ))}
@@ -3405,35 +3338,35 @@ accept_specific_conditions: acceptSpecificConditions,
                                 {sla && <InfoRow label="SLA" value={sla} />}
                                 <InfoRow label="Cuota mensual" value={formatCurrency(contract.agreed_monthly_price ?? contract.precio, contract.moneda || "EUR")} />
                               </div>
-                              <div className="border-t border-[#E9EDF2] py-4">
-                                <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[#8A95A5]">Descripción acordada</p>
-                                <p className="mt-2 whitespace-pre-wrap text-[13px] leading-6 text-[#526174]">{description}</p>
+                              <div className="border-t border-line-subtle py-4">
+                                <p className="m-mono text-ink-muted">Descripción acordada</p>
+                                <p className="mt-2 whitespace-pre-wrap text-[13px] leading-6 text-ink-2">{description}</p>
                                 {terms && (
                                   <div className="mt-4">
-                                    <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[#8A95A5]">Condiciones</p>
-                                    <p className="mt-2 whitespace-pre-wrap text-[13px] leading-6 text-[#526174]">{terms}</p>
+                                    <p className="m-mono text-ink-muted">Condiciones</p>
+                                    <p className="mt-2 whitespace-pre-wrap text-[13px] leading-6 text-ink-2">{terms}</p>
                                   </div>
                                 )}
                               </div>
-                              <div className="border-t border-[#E9EDF2] py-4">
-                                <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[#8A95A5]">Proyecto asociado</p>
+                              <div className="border-t border-line-subtle py-4">
+                                <p className="m-mono text-ink-muted">Proyecto asociado</p>
                                 <div className="mt-2 space-y-1.5">
                                   {(projects.length ? projects : ["Proyecto asociado"]).map((projectName) => (
-                                    <div key={projectName} className="flex items-center gap-2 text-[13px] font-medium text-[#344054]">
-                                      <BriefcaseBusiness className="h-3.5 w-3.5 shrink-0 text-[#173B8F]" strokeWidth={1.8} />
+                                    <div key={projectName} className="flex items-center gap-2 text-[13px] font-medium text-ink">
+                                      <BriefcaseBusiness className="h-3.5 w-3.5 shrink-0 text-brand-ink" strokeWidth={1.8} />
                                       {projectName}
                                     </div>
                                   ))}
                                 </div>
                               </div>
                               {proposalForContract && proposalDocuments.length > 0 && (
-                                <div className="border-t border-[#E9EDF2] py-4">
-                                  <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[#8A95A5]">Documento de la propuesta aceptada</p>
+                                <div className="border-t border-line-subtle py-4">
+                                  <p className="m-mono text-ink-muted">Documento de la propuesta aceptada</p>
                                   <div className="mt-2 space-y-2">
                                     {proposalDocuments.map((document) => (
                                       <div key={document.id} className="flex items-center justify-between gap-3">
-                                        <span className="text-[12px] text-[#526174]">Propuesta PDF · v{document.version}</span>
-                                        <button type="button" onClick={() => void openCustomProposalDocument(document)} className="inline-flex h-9 items-center gap-2 rounded-lg border border-[#DCE2E9] px-3 text-[11px] font-semibold text-[#173B8F] hover:bg-[#F7F9FB]">
+                                        <span className="text-[12px] text-ink-2">Propuesta PDF · v{document.version}</span>
+                                        <button type="button" onClick={() => void openCustomProposalDocument(document)} className="inline-flex h-9 items-center gap-2 rounded-lg border border-line-subtle px-3 text-xs font-semibold text-brand-ink hover:bg-surface-2">
                                           <FileText className="h-3.5 w-3.5" /> Ver PDF
                                         </button>
                                       </div>
@@ -3449,38 +3382,57 @@ accept_specific_conditions: acceptSpecificConditions,
                 </section>
               )}
 
+              {activeContracts.length > 0 && maintenanceSection === "followup" && (
+                <ServiceFollowUp
+                  data={serviceOverview.data}
+                  loading={serviceOverview.loading}
+                  error={serviceOverview.error}
+                  onRetry={() => void serviceOverview.reload()}
+                />
+              )}
+
+              {/* Clientes sin contrato activo pero con garantía (u otra cobertura): ven su seguimiento encima de los planes. */}
+              {activeContracts.length === 0 && (serviceOverview.data?.coverages.length ?? 0) > 0 && (
+                <ServiceFollowUp
+                  data={serviceOverview.data}
+                  loading={serviceOverview.loading}
+                  error={serviceOverview.error}
+                  onRetry={() => void serviceOverview.reload()}
+                />
+              )}
+
               {activeContracts.length === 0 && (
                 <section className="mb-10">
-                  <SectionTitle eyebrow="Modira Care" title="Elige el nivel de mantenimiento que necesitas" action={<span className="text-[11px] text-[#8A95A5]">Facturación mensual</span>} />
+                  <SectionTitle eyebrow="Modira Care" title="Elige el nivel de mantenimiento que necesitas" action={<span className="text-xs text-ink-muted">Facturación mensual</span>} />
                   <div className="grid gap-5 lg:grid-cols-3">
                     {fixedPlans.map((plan) => {
                       return (
-                        <article key={plan.id} className="rounded-[20px] border border-[#E1E7EE] bg-white p-6 transition-all hover:-translate-y-[1px] hover:border-[#CDD6E0] hover:shadow-[0_14px_34px_rgba(24,42,69,0.07)]">
-                          <div className="flex items-start justify-between gap-4"><div><p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#7C8797]">Modira Care</p><h3 className="mt-1 text-xl font-semibold text-[#1F3048]">{plan.nombre}</h3></div><span className="rounded-full border border-[#DCE2E9] bg-[#F8FAFC] px-2.5 py-1 text-[10px] font-semibold text-[#667386]">{plan.periodicidad}</span></div>
-                          <p className="mt-4 min-h-[44px] text-[13px] leading-5 text-[#718096]">{MAINTENANCE_PLAN_COVERAGE[plan.code]?.summary || plan.descripcion}</p>
-                          <div className="mt-5"><span className="text-3xl font-semibold tracking-tight text-[#182A45]">{formatCurrency(plan.precio, plan.moneda)}</span><p className="mt-1 text-[11px] text-[#8A95A5]">
+                        <article key={plan.id} className="rounded-2xl border border-line-subtle bg-surface p-6 transition-all hover:-translate-y-[1px] hover:border-line hover:shadow-sm">
+                          <div className="flex items-start justify-between gap-4"><div><p className="m-mono text-ink-muted">Modira Care</p><h3 className="mt-1 text-xl font-semibold text-ink">{plan.nombre}</h3></div><span className="rounded-full border border-line-subtle bg-surface-2 px-2.5 py-1 text-xs font-semibold text-ink-2">{plan.periodicidad}</span></div>
+                          <p className="mt-4 min-h-[44px] text-[13px] leading-5 text-ink-muted">{MAINTENANCE_PLAN_COVERAGE[plan.code]?.summary || plan.descripcion}</p>
+                          <div className="mt-5"><span className="text-3xl font-semibold tracking-tight text-ink">{formatCurrency(plan.precio, plan.moneda)}</span><p className="mt-1 text-xs text-ink-muted">
   Precio final, IVA según configuración fiscal de tu empresa
-</p><span className="ml-1 text-[12px] text-[#8A95A5]">/mes</span></div>
-                          <div className="my-5 border-t border-[#E9EDF2]" />
-                          <ul className="space-y-2.5">{(MAINTENANCE_PLAN_COVERAGE[plan.code]?.benefits || []).map((benefit) => <li key={benefit} className="flex items-start gap-2 text-[12px] text-[#526174]"><Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#247A49]" strokeWidth={2} />{benefit}</li>)}</ul>
-                          <button type="button" onClick={() => navigate("/area-cliente/mantenimiento/planes")} disabled={Boolean(actionLoading)} className="mt-6 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#173B8F] text-[12px] font-semibold text-white hover:bg-[#102F78] disabled:opacity-60">{<CreditCard className="h-4 w-4" />} Ver planes y contratar {plan.nombre}</button>
+</p><span className="ml-1 text-[12px] text-ink-muted">/mes</span></div>
+                          <div className="my-5 border-t border-line-subtle" />
+                          <ul className="space-y-2.5">{(MAINTENANCE_PLAN_COVERAGE[plan.code]?.benefits || []).map((benefit) => <li key={benefit} className="flex items-start gap-2 text-[12px] text-ink-2"><Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-success" strokeWidth={2} />{benefit}</li>)}</ul>
+                          <button type="button" onClick={() => navigate("/area-cliente/mantenimiento/planes")} disabled={Boolean(actionLoading)} className="mt-6 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-brand text-[12px] font-semibold text-on-brand hover:bg-brand-hover disabled:opacity-60">{<CreditCard className="h-4 w-4" />} Ver planes y contratar {plan.nombre}</button>
                         </article>
                       );
                     })}
                   </div>
 
-                  <article className="mt-5 rounded-[20px] border border-[#DDD7E5] bg-[#F8F5FA] p-6 sm:p-7">
+                  <article className="mt-5 rounded-2xl border border-line bg-surface-2 p-6 sm:p-7">
 <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
   <div>
-    <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#7C6D88]">
+    <p className="m-mono text-ink-2">
       Soluciones personalizadas
     </p>
 
-    <h3 className="mt-1 text-xl font-semibold text-[#332A3B]">
+    <h3 className="mt-1 text-xl font-semibold text-ink">
       ¿Tu ecosistema necesita otro alcance?
     </h3>
 
-    <p className="mt-2 max-w-2xl text-[13px] leading-6 text-[#756A7D]">
+    <p className="mt-2 max-w-2xl text-[13px] leading-6 text-ink-2">
       Diseñamos un contrato a medida según soluciones, integraciones,
       dedicación, criticidad, soporte, SLA y necesidades específicas.
     </p>
@@ -3489,7 +3441,7 @@ accept_specific_conditions: acceptSpecificConditions,
   <button
     type="button"
     onClick={() => setLocation("/area-cliente/mantenimiento/personalizado")}
-    className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-[#4B3E57] px-5 text-[12px] font-semibold text-white hover:bg-[#3E334A]"
+    className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-brand px-5 text-[12px] font-semibold text-on-brand hover:bg-brand-hover"
   >
     <ArrowRight className="h-4 w-4" />
     Solicitar propuesta personalizada
@@ -3497,7 +3449,7 @@ accept_specific_conditions: acceptSpecificConditions,
 </div>                  </article>
 
                   {!fiscalComplete && (
-                    <div className="mt-5 flex items-start gap-3 rounded-xl border border-[#E5DCC0] bg-[#FFFBF1] p-4 text-[#735D2B]"><Info className="mt-0.5 h-5 w-5 shrink-0" /><div><p className="text-[13px] font-semibold">Completa los datos fiscales antes de contratar</p><p className="mt-1 text-[12px] leading-5">La contratación de mantenimiento requiere razón social, NIF/CIF/VAT, dirección, código postal, ciudad y país. Si ya tienes una solicitud de cambio fiscal pendiente, aparecerá debajo.</p>{fiscalRequest?.status === "pending" && <p className="mt-2 text-[12px] font-semibold">Tienes una solicitud de cambio fiscal pendiente de revisión.</p>}</div></div>
+                    <div className="mt-5 flex items-start gap-3 rounded-xl border border-line bg-warning-bg p-4 text-warning"><Info className="mt-0.5 h-5 w-5 shrink-0" /><div><p className="text-[13px] font-semibold">Completa los datos fiscales antes de contratar</p><p className="mt-1 text-[12px] leading-5">La contratación de mantenimiento requiere razón social, NIF/CIF/VAT, dirección, código postal, ciudad y país. Si ya tienes una solicitud de cambio fiscal pendiente, aparecerá debajo.</p>{fiscalRequest?.status === "pending" && <p className="mt-2 text-[12px] font-semibold">Tienes una solicitud de cambio fiscal pendiente de revisión.</p>}</div></div>
                   )}
                 </section>
               )}
@@ -3505,15 +3457,15 @@ accept_specific_conditions: acceptSpecificConditions,
               {activeContracts.length > 0 && maintenanceSection === "billing" && (
                 <>
                   <section className="mb-8">
-                    <div className="mb-5 flex flex-col gap-3 rounded-[16px] border border-[#E1E7EE] bg-white px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="mb-5 flex flex-col gap-3 rounded-2xl border border-line-subtle bg-surface px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
                       <div>
-                        <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#7C8797]">Periodo de facturación</p>
-                        <p className="mt-1 text-[12px] text-[#8A95A5]">Consulta facturas, documentos y pagos del periodo que quieras.</p>
+                        <p className="m-mono text-ink-muted">Periodo de facturación</p>
+                        <p className="mt-1 text-[12px] text-ink-muted">Consulta facturas, documentos y pagos del periodo que quieras.</p>
                       </div>
                       <select
                         value={selectedBillingMonth}
                         onChange={(event) => setSelectedBillingMonth(event.target.value)}
-                        className="h-10 min-w-[210px] rounded-lg border border-[#DCE2E9] bg-white px-3 text-[12px] font-medium text-[#344054] outline-none transition-colors focus:border-[#173B8F]"
+                        className="h-10 min-w-[210px] rounded-lg border border-line-subtle bg-surface px-3 text-[12px] font-medium text-ink outline-none transition-colors focus:border-brand"
                       >
                         <option value="">Todos los periodos</option>
                         {availableBillingMonths.map((month) => (
@@ -3524,11 +3476,11 @@ accept_specific_conditions: acceptSpecificConditions,
                       </select>
                     </div>
 
-                    <SectionTitle eyebrow="Facturación de mantenimiento" title="Facturas" action={<span className="text-[11px] text-[#8A95A5]">{filteredContractInvoices.length}{selectedBillingMonth ? ` de ${contractInvoices.length}` : ""} registros</span>} />
+                    <SectionTitle eyebrow="Facturación de mantenimiento" title="Facturas" action={<span className="text-xs text-ink-muted">{filteredContractInvoices.length}{selectedBillingMonth ? ` de ${contractInvoices.length}` : ""} registros</span>} />
                     {filteredContractInvoices.length ? (
-                      <div className="overflow-hidden rounded-[18px] border border-[#E1E7EE] bg-white">
+                      <div className="overflow-hidden rounded-2xl border border-line-subtle bg-surface">
                         <div className="max-h-[292px] overflow-auto">
-                          <div className="overflow-x-auto"><table className="w-full min-w-[860px] border-collapse"><thead className="sticky top-0 z-10"><tr className="border-b border-[#E8ECF1] bg-[#F8FAFC] text-left"><th className="px-5 py-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#8A95A5]">Factura</th><th className="px-5 py-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#8A95A5]">Periodo</th><th className="px-5 py-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#8A95A5]">Emisión</th><th className="px-5 py-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#8A95A5]">Estado</th><th className="px-5 py-3 text-right text-[10px] font-semibold uppercase tracking-[0.12em] text-[#8A95A5]">Importe</th></tr></thead><tbody>{filteredContractInvoices.map((invoice) => <tr key={invoice.id} className="border-b border-[#EEF1F4] last:border-b-0"><td className="px-5 py-4"><p className="text-[13px] font-semibold text-[#344054]">{invoice.serie}-{invoice.numero}</p><p className="mt-1 max-w-[280px] truncate text-[11px] text-[#8A95A5]">{invoice.descripcion}</p></td><td className="px-5 py-4 text-[12px] text-[#526174]">{formatCompactDate(invoice.periodo_inicio)} - {formatCompactDate(invoice.periodo_fin)}</td><td className="px-5 py-4 text-[12px] text-[#526174]">{formatCompactDate(invoice.fecha_emision)}</td><td className="px-5 py-4"><span className={["rounded-full border px-2.5 py-1 text-[10px] font-semibold", statusPill(invoice.estado)].join(" ")}>{invoiceStatusLabel(invoice.estado)}</span></td><td className="px-5 py-4 text-right text-[13px] font-semibold text-[#1F3048]">{formatCurrency(invoice.importe_a_pagar || invoice.monto, invoice.moneda)}</td></tr>)}</tbody></table></div>
+                          <div className="overflow-x-auto"><table className="w-full min-w-[860px] border-collapse"><thead className="sticky top-0 z-10"><tr className="border-b border-line-subtle bg-surface-2 text-left"><th className="px-5 py-3 m-mono text-ink-muted">Factura</th><th className="px-5 py-3 m-mono text-ink-muted">Periodo</th><th className="px-5 py-3 m-mono text-ink-muted">Emisión</th><th className="px-5 py-3 m-mono text-ink-muted">Estado</th><th className="px-5 py-3 text-right m-mono text-ink-muted">Importe</th></tr></thead><tbody>{filteredContractInvoices.map((invoice) => <tr key={invoice.id} className="border-b border-divider last:border-b-0"><td className="px-5 py-4"><p className="text-[13px] font-semibold text-ink">{invoice.serie}-{invoice.numero}</p><p className="mt-1 max-w-[280px] truncate text-xs text-ink-muted">{invoice.descripcion}</p></td><td className="px-5 py-4 text-[12px] text-ink-2">{formatCompactDate(invoice.periodo_inicio)} - {formatCompactDate(invoice.periodo_fin)}</td><td className="px-5 py-4 text-[12px] text-ink-2">{formatCompactDate(invoice.fecha_emision)}</td><td className="px-5 py-4"><span className={["rounded-full border px-2.5 py-1 text-xs font-semibold", statusPill(invoice.estado)].join(" ")}>{invoiceStatusLabel(invoice.estado)}</span></td><td className="px-5 py-4 text-right text-[13px] font-semibold text-ink">{formatCurrency(invoice.importe_a_pagar || invoice.monto, invoice.moneda)}</td></tr>)}</tbody></table></div>
                         </div>
                       </div>
                     ) : <EmptyState title="Todavía no hay facturas de mantenimiento" text="Las facturas periódicas de tu contrato aparecerán aquí cuando sean emitidas." icon={Receipt} />}
@@ -3539,7 +3491,7 @@ accept_specific_conditions: acceptSpecificConditions,
                       eyebrow="Gestión del contrato"
                       title="Documentación"
                       action={
-                        <span className="text-[11px] text-[#8A95A5]">
+                        <span className="text-xs text-ink-muted">
                           {filteredInvoiceOnlyDocuments.length + filteredStripeDocuments.length}{selectedBillingMonth ? ` de ${invoiceOnlyDocuments.length + stripeDocuments.length}` : ""} documentos
                         </span>
                       }
@@ -3548,127 +3500,66 @@ accept_specific_conditions: acceptSpecificConditions,
                     <div className="grid gap-5 lg:grid-cols-2">
                       <DetailBox title="Documentos de factura" icon={FileText}>
                         {filteredInvoiceOnlyDocuments.length ? (
-                          <div className="max-h-[270px] overflow-y-auto pr-1">
-                            <div className="divide-y divide-[#E9EDF2]">
-                              {filteredInvoiceOnlyDocuments.map((document) => (
-                                <div
-                                  key={`${document.invoice.id}-${document.path}`}
-                                  className="flex flex-col gap-4 py-4 first:pt-1 last:pb-1 sm:flex-row sm:items-center sm:justify-between"
-                                >
-                                  <div className="min-w-0">
-                                    <p className="text-[13px] font-semibold text-[#344054]">
-                                      {document.invoice.serie}-{document.invoice.numero}
-                                    </p>
-                                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#8A95A5]">
-                                      <span>{document.label}</span>
-                                      <span>Adjuntado por el equipo de Modira</span>
-                                      {document.uploadedAt && (
-                                        <span>{formatCompactDate(document.uploadedAt)}</span>
-                                      )}
-                                    </div>
-                                  </div>
-
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      void supabase.storage
-                                        .from("maintenance-invoices")
-                                        .createSignedUrl(document.path, 60 * 5)
-                                        .then(({ data, error }) => {
-                                          if (error) throw error;
-                                          if (data?.signedUrl) {
-                                            window.open(data.signedUrl, "_blank", "noopener,noreferrer");
-                                          }
-                                        })
-                                        .catch((error) => {
-                                          toast.error(error?.message || "No se pudo abrir el documento.");
-                                        });
-                                    }}
-                                    className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg border border-[#DCE2E9] bg-white px-4 text-[12px] font-semibold text-[#173B8F] transition-colors hover:bg-[#F7F9FB]"
-                                  >
-                                    <FileText className="h-3.5 w-3.5" />
-                                    Ver documento
-                                  </button>
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        ) : (
-                          <EmptyState
-                            title="Todavía no hay documentos de factura"
-                            text="Cuando exista un PDF asociado a una factura de mantenimiento, aparecerá aquí con acceso seguro."
-                            icon={FileText}
+                          <MaintenanceDocumentList
+                            label="Documentos de factura"
+                            items={filteredInvoiceOnlyDocuments.map((document) => ({
+                              key: `${document.invoice.id}-${document.path}`,
+                              title: `${document.invoice.serie}-${document.invoice.numero}`,
+                              meta: [
+                                document.label,
+                                "Adjuntado por el equipo de Modira",
+                                document.uploadedAt ? formatCompactDate(document.uploadedAt) : null,
+                              ],
+                              path: document.path,
+                            }))}
                           />
+                        ) : (
+                          <div className="py-5">
+                            <EmptyState
+                              title="Todavía no hay documentos de factura"
+                              text="Cuando exista un PDF asociado a una factura de mantenimiento, aparecerá aquí con acceso seguro."
+                              icon={FileText}
+                            />
+                          </div>
                         )}
                       </DetailBox>
 
                       <DetailBox title="Justificantes de cobro" icon={CreditCard}>
                         {filteredStripeDocuments.length ? (
-                          <div className="max-h-[270px] overflow-y-auto pr-1">
-                            <div className="divide-y divide-[#E9EDF2]">
-                              {filteredStripeDocuments.map((document) => (
-                                <div
-                                  key={`${document.invoice.id}-${document.path}`}
-                                  className="flex flex-col gap-4 py-4 first:pt-1 last:pb-1 sm:flex-row sm:items-center sm:justify-between"
-                                >
-                                  <div className="min-w-0">
-                                    <p className="text-[13px] font-semibold text-[#344054]">
-                                      {document.invoice.serie}-{document.invoice.numero}
-                                    </p>
-                                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#8A95A5]">
-                                      <span>Justificante de cobro Stripe</span>
-                                      <span>Documento generado por Stripe</span>
-                                    </div>
-                                  </div>
-
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      void supabase.storage
-                                        .from("maintenance-invoices")
-                                        .createSignedUrl(document.path, 60 * 5)
-                                        .then(({ data, error }) => {
-                                          if (error) throw error;
-                                          if (data?.signedUrl) {
-                                            window.open(data.signedUrl, "_blank", "noopener,noreferrer");
-                                          }
-                                        })
-                                        .catch((error) => {
-                                          toast.error(error?.message || "No se pudo abrir el documento.");
-                                        });
-                                    }}
-                                    className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg border border-[#DCE2E9] bg-white px-4 text-[12px] font-semibold text-[#173B8F] transition-colors hover:bg-[#F7F9FB]"
-                                  >
-                                    <FileText className="h-3.5 w-3.5" />
-                                    Ver documento
-                                  </button>
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        ) : (
-                          <EmptyState
-                            title="Todavía no hay justificantes de cobro"
-                            text="Los documentos generados por Stripe asociados a tus cobros aparecerán aquí cuando estén disponibles."
-                            icon={CreditCard}
+                          <MaintenanceDocumentList
+                            label="Justificantes de cobro"
+                            items={filteredStripeDocuments.map((document) => ({
+                              key: `${document.invoice.id}-${document.path}`,
+                              title: `${document.invoice.serie}-${document.invoice.numero}`,
+                              meta: ["Justificante de cobro", "Generado por Stripe"],
+                              path: document.path,
+                            }))}
                           />
+                        ) : (
+                          <div className="py-5">
+                            <EmptyState
+                              title="Todavía no hay justificantes de cobro"
+                              text="Los documentos generados por Stripe asociados a tus cobros aparecerán aquí cuando estén disponibles."
+                              icon={CreditCard}
+                            />
+                          </div>
                         )}
                       </DetailBox>
                     </div>
                   </section>
 
                   <section className="mb-8">
-                    <SectionTitle eyebrow="Pagos" title="Historial de pagos" action={<span className="text-[11px] text-[#8A95A5]">{filteredPayments.length}{selectedBillingMonth ? ` de ${payments.length}` : ""} movimientos</span>} />
+                    <SectionTitle eyebrow="Pagos" title="Historial de pagos" action={<span className="text-xs text-ink-muted">{filteredPayments.length}{selectedBillingMonth ? ` de ${payments.length}` : ""} movimientos</span>} />
                     {filteredPayments.length ? (
-                      <div className="overflow-hidden rounded-[18px] border border-[#E1E7EE] bg-white">
+                      <div className="overflow-hidden rounded-2xl border border-line-subtle bg-surface">
                         <div className="max-h-[292px] overflow-auto">
-                          <div className="overflow-x-auto"><table className="w-full min-w-[760px] border-collapse"><thead className="sticky top-0 z-10"><tr className="border-b border-[#E8ECF1] bg-[#F8FAFC] text-left"><th className="px-5 py-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#8A95A5]">Pago</th><th className="px-5 py-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#8A95A5]">Factura</th><th className="px-5 py-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#8A95A5]">Estado</th><th className="px-5 py-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#8A95A5]">Fecha</th><th className="px-5 py-3 text-right text-[10px] font-semibold uppercase tracking-[0.12em] text-[#8A95A5]">Importe</th></tr></thead><tbody>{filteredPayments.map((payment) => {
+                          <div className="overflow-x-auto"><table className="w-full min-w-[760px] border-collapse"><thead className="sticky top-0 z-10"><tr className="border-b border-line-subtle bg-surface-2 text-left"><th className="px-5 py-3 m-mono text-ink-muted">Pago</th><th className="px-5 py-3 m-mono text-ink-muted">Factura</th><th className="px-5 py-3 m-mono text-ink-muted">Estado</th><th className="px-5 py-3 m-mono text-ink-muted">Fecha</th><th className="px-5 py-3 text-right m-mono text-ink-muted">Importe</th></tr></thead><tbody>{filteredPayments.map((payment) => {
                             const rawAmount = payment.amount ?? payment.importe ?? payment.monto ?? payment.amount_eur ?? 0;
                             const amount = payment.amount != null && payment.importe == null && payment.monto == null
                               ? Number(rawAmount) / 100
                               : Number(rawAmount);
                             const paymentInvoice = contractInvoices.find((invoice) => invoice.id === payment.maintenance_invoice_id);
-                            return <tr key={payment.id} className="border-b border-[#EEF1F4] last:border-b-0"><td className="px-5 py-4 text-[12px] font-medium text-[#344054]">{payment.id || "—"}</td><td className="px-5 py-4 text-[12px] text-[#526174]">{paymentInvoice ? `${paymentInvoice.serie}-${paymentInvoice.numero}` : payment.maintenance_invoice_id || "—"}</td><td className="px-5 py-4"><span className={["rounded-full border px-2.5 py-1 text-[10px] font-semibold", statusPill(payment.status || "")].join(" ")}>{payment.status || "—"}</span></td><td className="px-5 py-4 text-[12px] text-[#526174]">{formatCompactDate(payment.paid_at || payment.created_at)}</td><td className="px-5 py-4 text-right text-[13px] font-semibold text-[#1F3048]">{formatCurrency(amount, payment.currency || payment.moneda || "EUR")}</td></tr>;
+                            return <tr key={payment.id} className="border-b border-divider last:border-b-0"><td className="px-5 py-4 text-[12px] font-medium text-ink">{payment.id || "—"}</td><td className="px-5 py-4 text-[12px] text-ink-2">{paymentInvoice ? `${paymentInvoice.serie}-${paymentInvoice.numero}` : payment.maintenance_invoice_id || "—"}</td><td className="px-5 py-4"><span className={["rounded-full border px-2.5 py-1 text-xs font-semibold", statusPill(payment.status || "")].join(" ")}>{payment.status || "—"}</span></td><td className="px-5 py-4 text-[12px] text-ink-2">{formatCompactDate(payment.paid_at || payment.created_at)}</td><td className="px-5 py-4 text-right text-[13px] font-semibold text-ink">{formatCurrency(amount, payment.currency || payment.moneda || "EUR")}</td></tr>;
                           })}</tbody></table></div>
                         </div>
                       </div>
@@ -3696,20 +3587,20 @@ accept_specific_conditions: acceptSpecificConditions,
                         className={[
                           "mt-4 rounded-xl border px-3.5 py-3",
                           fiscalRequest?.status === "pending"
-                            ? "border-[#E5DCC0] bg-[#FFFBF1]"
+                            ? "border-line bg-warning-bg"
                             : fiscalComplete || fiscalRequest?.status === "approved"
-                              ? "border-[#D7E6DB] bg-[#F5FAF6]"
-                              : "border-[#E5DCC0] bg-[#FFFBF1]",
+                              ? "border-line bg-surface-2"
+                              : "border-line bg-warning-bg",
                         ].join(" ")}
                       >
                         <p
                           className={[
-                            "text-[11px] font-medium",
+                            "text-xs font-medium",
                             fiscalRequest?.status === "pending"
-                              ? "text-[#9A8050]"
+                              ? "text-warning"
                               : fiscalComplete || fiscalRequest?.status === "approved"
-                                ? "text-[#5E9470]"
-                                : "text-[#9A8050]",
+                                ? "text-success"
+                                : "text-warning",
                           ].join(" ")}
                         >
                           {fiscalRequest?.status === "pending"
@@ -3729,7 +3620,7 @@ accept_specific_conditions: acceptSpecificConditions,
             </>
           )}
         </div>
-      </main>
+      </div>
 
       {showProjectChange && projectChangeContractId && contracts.find((contract) => contract.id === projectChangeContractId) && (() => {
         const projectChangeContract = contracts.find((contract) => contract.id === projectChangeContractId);
@@ -3744,33 +3635,33 @@ accept_specific_conditions: acceptSpecificConditions,
         });
 
         return (
-          <div className="fixed inset-0 z-[80] flex items-center justify-center bg-[#172033]/25 p-5 backdrop-blur-[1px]">
-            <div className="w-full max-w-[560px] rounded-[20px] border border-[#E1E7EE] bg-white p-6 shadow-[0_24px_70px_rgba(24,42,69,0.18)] sm:p-7">
+          <div className="fixed inset-0 z-[80] flex items-center justify-center bg-scrim p-5 backdrop-blur-[1px]">
+            <div className="w-full max-w-[560px] rounded-2xl border border-line-subtle bg-surface p-6 shadow-none sm:p-7">
               <div className="flex items-start justify-between gap-4">
                 <div>
-                  <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#7C8797]">Gestión del contrato</p>
-                  <h2 className="mt-1 text-xl font-semibold text-[#26344A]">Cambiar proyecto</h2>
-                  <p className="mt-1 text-[11px] text-[#8A95A5]">{projectChangeContract.nombre_plan || "Mantenimiento"}</p>
+                  <p className="m-mono text-ink-muted">Gestión del contrato</p>
+                  <h2 className="mt-1 text-xl font-semibold text-ink">Cambiar proyecto</h2>
+                  <p className="mt-1 text-xs text-ink-muted">{projectChangeContract.nombre_plan || "Mantenimiento"}</p>
                 </div>
-                <button type="button" onClick={() => { setShowProjectChange(false); setProjectChangeContractId(null); setProjectChangeProjectId(null); }} className="rounded-lg p-2 text-[#7C8797] hover:bg-[#F5F7F9]"><X className="h-4 w-4" /></button>
+                <button type="button" onClick={() => { setShowProjectChange(false); setProjectChangeContractId(null); setProjectChangeProjectId(null); }} className="rounded-lg p-2 text-ink-muted hover:bg-surface-3"><X className="h-4 w-4" /></button>
               </div>
 
-              <p className="mt-3 text-[13px] leading-6 text-[#718096]">Selecciona el nuevo proyecto. La solicitud quedará pendiente de revisión por Modira y, si se aprueba, se aplicará en la siguiente fecha de facturación disponible sin modificar el periodo actual.</p>
+              <p className="mt-3 text-[13px] leading-6 text-ink-muted">Selecciona el nuevo proyecto. La solicitud quedará pendiente de revisión por Modira y, si se aprueba, se aplicará en la siguiente fecha de facturación disponible sin modificar el periodo actual.</p>
 
               <div className="mt-5 space-y-2">
                 {selectableProjects.length > 0 ? selectableProjects.map((project) => (
-                  <button key={project.id} type="button" onClick={() => setProjectChangeProjectId(project.id)} className={["flex w-full items-center justify-between rounded-xl border px-4 py-3 text-left", projectChangeProjectId === project.id ? "border-[#173B8F] bg-[#F1F5FC]" : "border-[#E1E7EE] bg-white hover:bg-[#F8FAFC]"].join(" ")}>
-                    <span><span className="block text-[13px] font-semibold text-[#344054]">{project.nombre || "Proyecto"}</span><span className="mt-1 block text-[11px] text-[#8A95A5]">Disponible para el cambio</span></span>
-                    {projectChangeProjectId === project.id && <CheckCircle2 className="h-5 w-5 text-[#173B8F]" />}
+                  <button key={project.id} type="button" onClick={() => setProjectChangeProjectId(project.id)} className={["flex w-full items-center justify-between rounded-xl border px-4 py-3 text-left", projectChangeProjectId === project.id ? "border-brand bg-surface-3" : "border-line-subtle bg-surface hover:bg-surface-2"].join(" ")}>
+                    <span><span className="block text-[13px] font-semibold text-ink">{project.nombre || "Proyecto"}</span><span className="mt-1 block text-xs text-ink-muted">Disponible para el cambio</span></span>
+                    {projectChangeProjectId === project.id && <CheckCircle2 className="h-5 w-5 text-brand-ink" />}
                   </button>
                 )) : (
-                  <div className="border border-[#E5DCC0] bg-[#FFFBF1] p-4 text-[12px] leading-5 text-[#735D2B]">No hay otro proyecto disponible para trasladar este mantenimiento. Los proyectos que ya tienen un mantenimiento activo no pueden seleccionarse.</div>
+                  <div className="border border-line bg-warning-bg p-4 text-[12px] leading-5 text-warning">No hay otro proyecto disponible para trasladar este mantenimiento. Los proyectos que ya tienen un mantenimiento activo no pueden seleccionarse.</div>
                 )}
               </div>
 
               <div className="mt-6 flex gap-3">
-                <button type="button" onClick={() => { setShowProjectChange(false); setProjectChangeContractId(null); setProjectChangeProjectId(null); }} className="h-11 flex-1 rounded-xl border border-[#DCE2E9] text-[12px] font-semibold text-[#526174]">Cancelar</button>
-                <button type="button" disabled={!projectChangeProjectId || Boolean(actionLoading)} onClick={() => { const selectedProjectId = projectChangeProjectId; if (!selectedProjectId) return; void requestProjectChange(projectChangeContract.id, selectedProjectId); }} className="h-11 flex-1 rounded-xl bg-[#173B8F] text-[12px] font-semibold text-white disabled:opacity-50">{actionLoading === "change-project" ? "Enviando…" : "Solicitar cambio"}</button>
+                <button type="button" onClick={() => { setShowProjectChange(false); setProjectChangeContractId(null); setProjectChangeProjectId(null); }} className="h-11 flex-1 rounded-xl border border-line-subtle text-[12px] font-semibold text-ink-2">Cancelar</button>
+                <button type="button" disabled={!projectChangeProjectId || Boolean(actionLoading)} onClick={() => { const selectedProjectId = projectChangeProjectId; if (!selectedProjectId) return; void requestProjectChange(projectChangeContract.id, selectedProjectId); }} className="h-11 flex-1 rounded-xl bg-brand text-[12px] font-semibold text-on-brand disabled:opacity-50">{actionLoading === "change-project" ? "Enviando…" : "Solicitar cambio"}</button>
               </div>
             </div>
           </div>
@@ -3778,24 +3669,24 @@ accept_specific_conditions: acceptSpecificConditions,
       })()}
 
       {showPlanChange && planChangeContractId && contracts.find((contract) => contract.id === planChangeContractId) && (
-        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-[#172033]/25 p-5 backdrop-blur-[1px]">
-          <div className="w-full max-w-[520px] rounded-[20px] border border-[#E1E7EE] bg-white p-6 shadow-[0_24px_70px_rgba(24,42,69,0.18)] sm:p-7">
+        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-scrim p-5 backdrop-blur-[1px]">
+          <div className="w-full max-w-[520px] rounded-2xl border border-line-subtle bg-surface p-6 shadow-none sm:p-7">
             {(() => {
               const planChangeContract = contracts.find((contract) => contract.id === planChangeContractId);
               if (!planChangeContract) return null;
 
               return (
                 <>
-            <div className="flex items-start justify-between gap-4"><div><p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#7C8797]">Gestión del contrato</p><h2 className="mt-1 text-xl font-semibold text-[#26344A]">Cambiar de plan</h2><p className="mt-1 text-[11px] text-[#8A95A5]">{planChangeContract.nombre_plan || "Mantenimiento"}</p></div><button type="button" onClick={() => setShowPlanChange(false)} className="rounded-lg p-2 text-[#7C8797] hover:bg-[#F5F7F9]"><X className="h-4 w-4" /></button></div>
-            <p className="mt-3 text-[13px] leading-6 text-[#718096]">El cambio se programa mediante Stripe para la siguiente fecha de facturación aplicable. El periodo actual no se prorratea.</p>
-            <div className="mt-5 space-y-2">{fixedPlans.filter((plan) => plan.id !== planChangeContract.plan_id).map((plan) => <button key={plan.id} type="button" onClick={() => setSelectedPlan(plan.code)} className={["flex w-full items-center justify-between rounded-xl border px-4 py-3 text-left", selectedPlan === plan.code ? "border-[#173B8F] bg-[#F1F5FC]" : "border-[#E1E7EE] bg-white hover:bg-[#F8FAFC]"].join(" ")}><span><span className="block text-[13px] font-semibold text-[#344054]">{plan.nombre}</span><span className="mt-1 block text-[11px] text-[#8A95A5]">{formatCurrency(plan.precio, plan.moneda)}/mes</span></span>{selectedPlan === plan.code && <CheckCircle2 className="h-5 w-5 text-[#173B8F]" />}</button>)}</div>
-            <div className="mt-6 flex gap-3"><button type="button" onClick={() => { setShowPlanChange(false); setPlanChangeContractId(null); }} className="h-11 flex-1 rounded-xl border border-[#DCE2E9] text-[12px] font-semibold text-[#526174]">Cancelar</button><button type="button" disabled={!selectedPlan || actionLoading === "change-plan"} onClick={() => {
+            <div className="flex items-start justify-between gap-4"><div><p className="m-mono text-ink-muted">Gestión del contrato</p><h2 className="mt-1 text-xl font-semibold text-ink">Cambiar de plan</h2><p className="mt-1 text-xs text-ink-muted">{planChangeContract.nombre_plan || "Mantenimiento"}</p></div><button type="button" onClick={() => setShowPlanChange(false)} className="rounded-lg p-2 text-ink-muted hover:bg-surface-3"><X className="h-4 w-4" /></button></div>
+            <p className="mt-3 text-[13px] leading-6 text-ink-muted">El cambio se programa mediante Stripe para la siguiente fecha de facturación aplicable. El periodo actual no se prorratea.</p>
+            <div className="mt-5 space-y-2">{fixedPlans.filter((plan) => plan.id !== planChangeContract.plan_id).map((plan) => <button key={plan.id} type="button" onClick={() => setSelectedPlan(plan.code)} className={["flex w-full items-center justify-between rounded-xl border px-4 py-3 text-left", selectedPlan === plan.code ? "border-brand bg-surface-3" : "border-line-subtle bg-surface hover:bg-surface-2"].join(" ")}><span><span className="block text-[13px] font-semibold text-ink">{plan.nombre}</span><span className="mt-1 block text-xs text-ink-muted">{formatCurrency(plan.precio, plan.moneda)}/mes</span></span>{selectedPlan === plan.code && <CheckCircle2 className="h-5 w-5 text-brand-ink" />}</button>)}</div>
+            <div className="mt-6 flex gap-3"><button type="button" onClick={() => { setShowPlanChange(false); setPlanChangeContractId(null); }} className="h-11 flex-1 rounded-xl border border-line-subtle text-[12px] font-semibold text-ink-2">Cancelar</button><button type="button" disabled={!selectedPlan || actionLoading === "change-plan"} onClick={() => {
                 const plan = fixedPlans.find((item) => item.code === selectedPlan) || null;
                 if (!plan || !planChangeContract) return;
                 setShowPlanChange(false);
                 setPlanChangeContractId(null);
                 void changePlan(planChangeContract.id, plan.code);
-              }} className="h-11 flex-1 rounded-xl bg-[#173B8F] text-[12px] font-semibold text-white disabled:opacity-50">{actionLoading === "change-plan" ? "Programando…" : "Confirmar cambio"}</button></div>
+              }} className="h-11 flex-1 rounded-xl bg-brand text-[12px] font-semibold text-on-brand disabled:opacity-50">{actionLoading === "change-plan" ? "Programando…" : "Confirmar cambio"}</button></div>
                 </>
               );
             })()}
@@ -3812,27 +3703,33 @@ accept_specific_conditions: acceptSpecificConditions,
           .map((row) => row.projects?.nombre || row.project_name || row.nombre || row.project?.nombre || row.project_id || "Proyecto");
 
         return (
-          <div className="fixed inset-0 z-[80] flex items-center justify-center bg-[#172033]/25 p-5 backdrop-blur-[1px]">
-            <div className="w-full max-w-[500px] rounded-[20px] border border-[#E1E7EE] bg-white p-6 shadow-[0_24px_70px_rgba(24,42,69,0.18)] sm:p-7">
-              <div className="flex items-start justify-between gap-4"><div><p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#7C8797]">Gestión del contrato</p><h2 className="mt-1 text-xl font-semibold text-[#26344A]">Solicitar cancelación</h2><p className="mt-1 text-[11px] text-[#8A95A5]">{cancelTarget.nombre_plan || "Mantenimiento"}</p></div><button type="button" onClick={() => { setShowCancelConfirm(false); setCancelContractId(null); }} className="rounded-lg p-2 text-[#7C8797] hover:bg-[#F5F7F9]"><X className="h-4 w-4" /></button></div>
-              <div className="mt-4 border border-[#E5DCC0] bg-[#FFFBF1] p-4 text-[12px] leading-5 text-[#735D2B]"><strong>Contrato seleccionado:</strong> {cancelProjectNames.length ? cancelProjectNames.join(", ") : "Proyecto asociado"}. La Edge Function aplica la regla de 7 días naturales antes de renovación y programa la cancelación directamente en Stripe.</div>
-              <p className="mt-4 text-[13px] leading-6 text-[#718096]">¿Quieres solicitar la cancelación de este contrato de mantenimiento?</p>
-              <div className="mt-6 flex gap-3"><button type="button" onClick={() => { setShowCancelConfirm(false); setCancelContractId(null); }} className="h-11 flex-1 rounded-xl border border-[#DCE2E9] text-[12px] font-semibold text-[#526174]">Mantener contrato</button><button type="button" disabled={actionLoading === "cancel"} onClick={() => void cancelContract(cancelTarget.id)} className="h-11 flex-1 rounded-xl bg-[#4B3E57] text-[12px] font-semibold text-white disabled:opacity-50">{actionLoading === "cancel" ? "Solicitando…" : "Confirmar cancelación"}</button></div>
+          <div className="fixed inset-0 z-[80] flex items-center justify-center bg-scrim p-5 backdrop-blur-[1px]">
+            <div className="w-full max-w-[500px] rounded-2xl border border-line-subtle bg-surface p-6 shadow-none sm:p-7">
+              <div className="flex items-start justify-between gap-4"><div><p className="m-mono text-ink-muted">Gestión del contrato</p><h2 className="mt-1 text-xl font-semibold text-ink">Solicitar cancelación</h2><p className="mt-1 text-xs text-ink-muted">{cancelTarget.nombre_plan || "Mantenimiento"}</p></div><button type="button" onClick={() => { setShowCancelConfirm(false); setCancelContractId(null); }} className="rounded-lg p-2 text-ink-muted hover:bg-surface-3"><X className="h-4 w-4" /></button></div>
+              <div className="mt-4 border border-line bg-warning-bg p-4 text-[12px] leading-5 text-warning"><strong>Contrato seleccionado:</strong> {cancelProjectNames.length ? cancelProjectNames.join(", ") : "Proyecto asociado"}. La Edge Function aplica la regla de 7 días naturales antes de renovación y programa la cancelación directamente en Stripe.</div>
+              <p className="mt-4 text-[13px] leading-6 text-ink-muted">¿Quieres solicitar la cancelación de este contrato de mantenimiento?</p>
+              {(() => {
+                const notice = cancellationNotice(cancelTarget.current_period_end);
+                return notice ? (
+                  <p className="mt-3 rounded-xl border border-line-subtle bg-surface-2 p-3 text-[12px] leading-5 text-ink-2">{notice}</p>
+                ) : null;
+              })()}
+              <div className="mt-6 flex gap-3"><button type="button" onClick={() => { setShowCancelConfirm(false); setCancelContractId(null); }} className="h-11 flex-1 rounded-xl border border-line-subtle text-[12px] font-semibold text-ink-2">Mantener contrato</button><button type="button" disabled={actionLoading === "cancel"} onClick={() => void cancelContract(cancelTarget.id)} className="h-11 flex-1 rounded-xl bg-brand text-[12px] font-semibold text-on-brand disabled:opacity-50">{actionLoading === "cancel" ? "Solicitando…" : "Confirmar cancelación"}</button></div>
             </div>
           </div>
         );
             })()}
 
       {customCheckoutProjectPickerOpen && proposal && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-[#172033]/25 p-5 backdrop-blur-[1px]">
-          <div className="w-full max-w-[560px] rounded-[20px] border border-[#E1E7EE] bg-white p-6 shadow-[0_24px_70px_rgba(24,42,69,0.18)] sm:p-7">
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-scrim p-5 backdrop-blur-[1px]">
+          <div className="w-full max-w-[560px] rounded-2xl border border-line-subtle bg-surface p-6 shadow-none sm:p-7">
 
             <div className="flex items-start justify-between gap-4">
               <div>
-                <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#7C8797]">
+                <p className="m-mono text-ink-muted">
                   Mantenimiento personalizado
                 </p>
-                <h2 className="mt-1 text-xl font-semibold text-[#26344A]">
+                <h2 className="mt-1 text-xl font-semibold text-ink">
                   Selecciona el proyecto asociado
                 </h2>
               </div>
@@ -3843,16 +3740,25 @@ accept_specific_conditions: acceptSpecificConditions,
                   setCustomCheckoutProjectPickerOpen(false);
                   setCustomCheckoutProjectId(null);
                 }}
-                className="rounded-lg p-2 text-[#7C8797] hover:bg-[#F5F7F9]"
+                className="rounded-lg p-2 text-ink-muted hover:bg-surface-3"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <p className="mt-3 text-[13px] leading-6 text-[#718096]">
+            <p className="mt-3 text-[13px] leading-6 text-ink-muted">
               La propuesta personalizada se contratará para el proyecto que
               selecciones. Los proyectos que ya tienen mantenimiento no aparecen aquí.
             </p>
+
+            <MaintenanceLegalConsent
+              general={acceptGeneralConditions}
+              specific={acceptSpecificConditions}
+              onGeneralChange={setAcceptGeneralConditions}
+              onSpecificChange={setAcceptSpecificConditions}
+  dpa={acceptDpa}
+  onDpaChange={setAcceptDpa}
+            />
 
             <div className="mt-5 space-y-2">
               {companyProjects
@@ -3865,21 +3771,21 @@ accept_specific_conditions: acceptSpecificConditions,
                     className={[
                       "flex w-full items-center justify-between rounded-xl border px-4 py-3 text-left",
                       customCheckoutProjectId === project.id
-                        ? "border-[#173B8F] bg-[#F1F5FC]"
-                        : "border-[#E1E7EE] bg-white hover:bg-[#F8FAFC]",
+                        ? "border-brand bg-surface-3"
+                        : "border-line-subtle bg-surface hover:bg-surface-2",
                     ].join(" ")}
                   >
                     <span>
-                      <span className="block text-[13px] font-semibold text-[#344054]">
+                      <span className="block text-[13px] font-semibold text-ink">
                         {project.nombre || "Proyecto"}
                       </span>
-                      <span className="mt-1 block text-[11px] text-[#8A95A5]">
+                      <span className="mt-1 block text-xs text-ink-muted">
                         Proyecto de tu empresa
                       </span>
                     </span>
 
                     {customCheckoutProjectId === project.id && (
-                      <CheckCircle2 className="h-5 w-5 text-[#173B8F]" />
+                      <CheckCircle2 className="h-5 w-5 text-brand-ink" />
                     )}
                   </button>
                 ))}
@@ -3892,7 +3798,7 @@ accept_specific_conditions: acceptSpecificConditions,
                   setCustomCheckoutProjectPickerOpen(false);
                   setCustomCheckoutProjectId(null);
                 }}
-                className="h-11 flex-1 rounded-xl border border-[#DCE2E9] text-[12px] font-semibold text-[#526174]"
+                className="h-11 flex-1 rounded-xl border border-line-subtle text-[12px] font-semibold text-ink-2"
               >
                 Cancelar
               </button>
@@ -3903,6 +3809,7 @@ accept_specific_conditions: acceptSpecificConditions,
   !customCheckoutProjectId ||
   !acceptGeneralConditions ||
   !acceptSpecificConditions ||
+  !acceptDpa ||
   customCheckoutLoading
 }
                 onClick={() => {
@@ -3914,7 +3821,7 @@ accept_specific_conditions: acceptSpecificConditions,
 
                   void acceptAndCheckout(selectedProjectId);
                 }}
-                className="h-11 flex-1 rounded-xl bg-[#173B8F] text-[12px] font-semibold text-white disabled:opacity-50"
+                className="h-11 flex-1 rounded-xl bg-brand text-[12px] font-semibold text-on-brand disabled:opacity-50"
               >
                 {customCheckoutLoading ? "Preparando…" : "Continuar"}
               </button>
@@ -3924,15 +3831,15 @@ accept_specific_conditions: acceptSpecificConditions,
         </div>
       )}
 {ivaRequestOpen && (
-  <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/30 px-4">
-    <div className="w-[90vw] max-w-[500px] max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
+  <div className="fixed inset-0 z-[200] flex items-center justify-center bg-scrim px-4">
+    <div className="w-[90vw] max-w-[500px] max-h-[90vh] overflow-y-auto rounded-2xl bg-surface p-6 shadow-2xl">
       <div className="flex items-start justify-between gap-4">
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#7C8797]">
+          <p className="m-mono text-ink-muted">
             Fiscalidad
           </p>
 
-          <h3 className="mt-1 text-lg font-semibold text-[#26344A]">
+          <h3 className="mt-1 text-lg font-semibold text-ink">
             Solicitar cambio de IVA
           </h3>
         </div>
@@ -3940,13 +3847,13 @@ accept_specific_conditions: acceptSpecificConditions,
         <button
           type="button"
           onClick={() => setIvaRequestOpen(false)}
-          className="rounded-lg p-2 text-[#7C8797] hover:bg-[#F5F7F9]"
+          className="rounded-lg p-2 text-ink-muted hover:bg-surface-3"
         >
           <X className="h-4 w-4" />
         </button>
       </div>
 
-      <p className="mt-3 text-[12px] leading-5 text-[#718096]">
+      <p className="mt-3 text-[12px] leading-5 text-ink-muted">
         Si consideras que tu mantenimiento debería tener un tratamiento
         fiscal diferente, puedes solicitarlo aquí. La modificación deberá
         ser revisada y aprobada por Modira.
@@ -3954,7 +3861,7 @@ accept_specific_conditions: acceptSpecificConditions,
 
       <div className="mt-5 space-y-4">
         <div>
-          <label className="mb-2 block text-[11px] font-semibold text-[#526174]">
+          <label className="mb-2 block text-xs font-semibold text-ink-2">
             ¿Debe aplicarse IVA?
           </label>
 
@@ -3965,8 +3872,8 @@ accept_specific_conditions: acceptSpecificConditions,
               className={[
                 "flex-1 rounded-xl border px-4 py-2.5 text-[12px] font-semibold",
                 ivaRequestApplied
-                  ? "border-[#173B8F] bg-[#F1F5FC] text-[#173B8F]"
-                  : "border-[#DCE2E9] bg-white text-[#526174]",
+                  ? "border-brand bg-surface-3 text-brand-ink"
+                  : "border-line-subtle bg-surface text-ink-2",
               ].join(" ")}
             >
               Sí
@@ -3981,8 +3888,8 @@ accept_specific_conditions: acceptSpecificConditions,
               className={[
                 "flex-1 rounded-xl border px-4 py-2.5 text-[12px] font-semibold",
                 !ivaRequestApplied
-                  ? "border-[#173B8F] bg-[#F1F5FC] text-[#173B8F]"
-                  : "border-[#DCE2E9] bg-white text-[#526174]",
+                  ? "border-brand bg-surface-3 text-brand-ink"
+                  : "border-line-subtle bg-surface text-ink-2",
               ].join(" ")}
             >
               No
@@ -3992,7 +3899,7 @@ accept_specific_conditions: acceptSpecificConditions,
 
         {ivaRequestApplied && (
           <div>
-            <label className="mb-2 block text-[11px] font-semibold text-[#526174]">
+            <label className="mb-2 block text-xs font-semibold text-ink-2">
               Porcentaje de IVA solicitado
             </label>
 
@@ -4006,10 +3913,10 @@ accept_specific_conditions: acceptSpecificConditions,
                 onChange={(event) =>
                   setIvaRequestPercentage(event.target.value)
                 }
-                className="h-10 w-full rounded-xl border border-[#DCE2E9] px-3 pr-10 text-sm outline-none focus:border-[#173B8F]"
+                className="h-10 w-full rounded-xl border border-line-subtle px-3 pr-10 text-sm outline-none focus:border-brand"
               />
 
-              <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-[#8A95A5]">
+              <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-ink-muted">
                 %
               </span>
             </div>
@@ -4017,7 +3924,7 @@ accept_specific_conditions: acceptSpecificConditions,
         )}
 
         <div>
-          <label className="mb-2 block text-[11px] font-semibold text-[#526174]">
+          <label className="mb-2 block text-xs font-semibold text-ink-2">
             Motivo de la solicitud
           </label>
 
@@ -4029,15 +3936,15 @@ accept_specific_conditions: acceptSpecificConditions,
             rows={4}
             maxLength={1000}
             placeholder="Explica brevemente por qué necesitas un tratamiento fiscal diferente..."
-            className="w-full resize-none rounded-xl border border-[#DCE2E9] px-3 py-2.5 text-[12px] leading-5 outline-none focus:border-[#173B8F]"
+            className="w-full resize-none rounded-xl border border-line-subtle px-3 py-2.5 text-[12px] leading-5 outline-none focus:border-brand"
           />
         </div>
 
-        <div className="rounded-xl border border-blue-100 bg-blue-50/60 px-3 py-2.5">
+        <div className="rounded-xl border border-brand-line bg-brand-soft/60 px-3 py-2.5">
           <div className="flex items-start gap-2">
-            <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#173B8F]" />
+            <Info className="mt-0.5 h-4 w-4 shrink-0 text-brand-ink" />
 
-            <p className="text-[11px] leading-5 text-[#667386]">
+            <p className="text-xs leading-5 text-ink-2">
               La solicitud no modifica el IVA inmediatamente. Un trabajador
               de Modira deberá revisarla y, si corresponde, aprobar el
               tratamiento fiscal solicitado.
@@ -4050,7 +3957,7 @@ accept_specific_conditions: acceptSpecificConditions,
         <button
           type="button"
           onClick={() => setIvaRequestOpen(false)}
-          className="h-11 flex-1 rounded-xl border border-[#DCE2E9] text-[12px] font-semibold text-[#526174]"
+          className="h-11 flex-1 rounded-xl border border-line-subtle text-[12px] font-semibold text-ink-2"
         >
           Cancelar
         </button>
@@ -4059,7 +3966,7 @@ accept_specific_conditions: acceptSpecificConditions,
           type="button"
           onClick={submitIvaRequest}
           disabled={ivaRequestLoading}
-          className="h-11 flex-1 rounded-xl bg-[#173B8F] text-[12px] font-semibold text-white disabled:opacity-50"
+          className="h-11 flex-1 rounded-xl bg-brand text-[12px] font-semibold text-on-brand disabled:opacity-50"
         >
           {ivaRequestLoading
             ? "Enviando…"

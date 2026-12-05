@@ -74,38 +74,38 @@ interface CalendarEvent {
 const calendarTypeMeta = {
   milestone: {
     label: "Hito",
-    dot: "bg-[#173B8F]",
-    border: "border-[#173B8F]",
-    text: "text-[#173B8F]",
-    bg: "bg-[#F3F6FC]",
+    dot: "bg-brand",
+    border: "border-brand",
+    text: "text-brand-ink",
+    bg: "bg-surface-2",
   },
   project: {
     label: "Proyecto",
-    dot: "bg-[#5E9470]",
-    border: "border-[#5E9470]",
-    text: "text-[#5E9470]",
-    bg: "bg-[#F1F7F2]",
+    dot: "bg-success-fill",
+    border: "border-success",
+    text: "text-success",
+    bg: "bg-surface-3",
   },
   invoice: {
     label: "Factura",
-    dot: "bg-[#9E5555]",
-    border: "border-[#9E5555]",
-    text: "text-[#9E5555]",
-    bg: "bg-[#FBF2F2]",
+    dot: "bg-danger-fill",
+    border: "border-danger",
+    text: "text-danger",
+    bg: "bg-danger-bg",
   },
   quotation: {
     label: "Presupuesto",
-    dot: "bg-[#6B5A8E]",
-    border: "border-[#6B5A8E]",
-    text: "text-[#6B5A8E]",
-    bg: "bg-[#F5F2FA]",
+    dot: "bg-brand",
+    border: "border-plum",
+    text: "text-plum",
+    bg: "bg-plum-bg",
   },
   change: {
     label: "Cambios",
-    dot: "bg-[#B4863B]",
-    border: "border-[#B4863B]",
-    text: "text-[#9A7130]",
-    bg: "bg-[#FBF7ED]",
+    dot: "bg-warning-fill",
+    border: "border-warning",
+    text: "text-warning",
+    bg: "bg-warning-bg",
   },
 } as const;
 
@@ -536,7 +536,7 @@ export default function ClientFloatingActions() {
   };
 
   return (
-    <div className="fixed right-5 top-5 z-40 flex items-center gap-2 sm:right-7">
+    <div className="flex items-center gap-2">
       <Dialog open={isCalendarOpen} onOpenChange={setIsCalendarOpen}>
         <DialogTrigger asChild>
           <button
@@ -544,7 +544,7 @@ export default function ClientFloatingActions() {
             onClick={handleOpenCalendar}
             aria-label="Abrir calendario"
             title="Calendario"
-            className="relative flex h-10 w-10 items-center justify-center rounded-full border border-[#D7DEE7] bg-white text-[#667386] transition-all duration-200 hover:border-[#C7D0DB] hover:bg-[#F3F5F8] hover:text-[#445166]"
+            className="relative flex h-11 w-11 items-center justify-center rounded-full border border-line-subtle bg-surface text-ink-muted hover:border-line hover:bg-surface-2 hover:text-ink data-[state=open]:border-line data-[state=open]:text-ink"
           >
             <CalendarDays className="h-[17px] w-[17px]" strokeWidth={1.8} />
           </button>
@@ -552,14 +552,14 @@ export default function ClientFloatingActions() {
 
         <DialogContent className="sm:max-w-3xl">
           <DialogHeader>
-            <DialogTitle className="text-[#182A45]">Calendario</DialogTitle>
+            <DialogTitle className="text-ink">Calendario</DialogTitle>
             <DialogDescription>
               Todas las fechas importantes de tus proyectos, presupuestos y facturas. Cada tipo de fecha tiene su propio color.
             </DialogDescription>
           </DialogHeader>
 
           <div className="grid gap-6 md:grid-cols-[1.15fr_0.85fr]">
-            <div className="border-b border-[#E7EBF0] pb-5 md:border-b-0 md:border-r md:pr-6">
+            <div className="border-b border-line-subtle pb-5 md:border-b-0 md:border-r md:pr-6">
               <div className="mb-4 flex items-center justify-between">
                 <Button
                   type="button"
@@ -579,7 +579,7 @@ export default function ClientFloatingActions() {
                   <ChevronLeft className="h-4 w-4" />
                 </Button>
 
-                <p className="text-sm font-semibold capitalize text-[#26344A]">
+                <p className="text-sm font-semibold capitalize text-ink">
                   {calendarMonthLabel}
                 </p>
 
@@ -602,7 +602,7 @@ export default function ClientFloatingActions() {
                 </Button>
               </div>
 
-              <div className="grid grid-cols-7 text-center text-[10px] font-semibold uppercase tracking-wider text-[#98A1AE]">
+              <div className="grid grid-cols-7 text-center m-mono text-ink-muted">
                 {["L", "M", "X", "J", "V", "S", "D"].map((day) => (
                   <span key={day} className="py-2">
                     {day}
@@ -637,8 +637,8 @@ export default function ClientFloatingActions() {
                       className={[
                         "relative flex h-10 items-center justify-center rounded-md text-xs transition",
                         selected
-                          ? "bg-[#173B8F] font-semibold text-white"
-                          : "text-[#445166] hover:bg-[#F2F5F9]",
+                          ? "bg-brand font-semibold text-on-brand"
+                          : "text-ink-2 hover:bg-surface-3",
                       ].join(" ")}
                     >
                       {day}
@@ -650,7 +650,7 @@ export default function ClientFloatingActions() {
                               key={`${dateKey}-${event.id}`}
                               className={`h-1 w-1 rounded-full ${
                                 selected
-                                  ? "bg-white"
+                                  ? "bg-surface"
                                   : calendarTypeMeta[event.type].dot
                               }`}
                             />
@@ -662,13 +662,13 @@ export default function ClientFloatingActions() {
                 })}
               </div>
 
-              <div className="mt-5 flex flex-wrap gap-x-4 gap-y-2 border-t border-[#EEF1F5] pt-4">
+              <div className="mt-5 flex flex-wrap gap-x-4 gap-y-2 border-t border-divider pt-4">
                 {Object.entries(calendarTypeMeta).map(([type, meta]) => (
                   <div key={type} className="flex items-center gap-1.5">
                     <span
                       className={`h-1.5 w-1.5 rounded-full ${meta.dot}`}
                     />
-                    <span className="text-[10px] text-[#7C8797]">
+                    <span className="text-xs text-ink-muted">
                       {meta.label}
                     </span>
                   </div>
@@ -677,14 +677,14 @@ export default function ClientFloatingActions() {
             </div>
 
             <div className="min-h-36">
-              <p className="mb-4 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#8792A3]">
+              <p className="mb-4 m-mono text-ink-muted">
                 {selectedCalendarDate
                   ? formatDate(`${selectedCalendarDate}T12:00:00`)
                   : "Selecciona una fecha"}
               </p>
 
               {selectedDayEvents.length === 0 ? (
-                <p className="text-sm leading-6 text-[#7C8797]">
+                <p className="text-sm leading-6 text-ink-muted">
                   No hay fechas importantes previstas para esta fecha.
                 </p>
               ) : (
@@ -699,19 +699,19 @@ export default function ClientFloatingActions() {
                       >
                         <div className="flex flex-wrap items-center gap-2">
                           <span
-                            className={`rounded-full px-2 py-0.5 text-[9px] font-semibold uppercase tracking-[0.08em] ${meta.bg} ${meta.text}`}
+                            className={`rounded-sm px-2 py-0.5 m-mono ${meta.bg} ${meta.text}`}
                           >
                             {meta.label}
                           </span>
-                          <span className="text-[10px] text-[#A0A8B4]">
+                          <span className="text-xs text-ink-muted">
                             {formatCompactDate(event.date.toISOString())}
                           </span>
                         </div>
 
-                        <p className="mt-2 text-sm font-semibold text-[#26344A]">
+                        <p className="mt-2 text-sm font-semibold text-ink">
                           {event.title}
                         </p>
-                        <p className="mt-1 text-xs text-[#7B8798]">
+                        <p className="mt-1 text-xs text-ink-muted">
                           {event.subtitle}
                         </p>
                       </div>
@@ -731,19 +731,19 @@ export default function ClientFloatingActions() {
         <DialogTrigger asChild>
           <button
             type="button"
-            aria-label="Abrir notificaciones"
+            aria-label={unreadNotifications.length > 0 ? `Abrir notificaciones: ${unreadNotifications.length} sin leer` : "Abrir notificaciones"}
             title="Notificaciones"
             className={[
-              "relative flex h-10 w-10 items-center justify-center rounded-full border transition-all duration-200",
+              "relative flex h-11 w-11 items-center justify-center rounded-full border",
               unreadNotifications.length > 0
-                ? "border-[#173B8F] bg-[#173B8F] text-white hover:border-[#102A66] hover:bg-[#102A66]"
-                : "border-[#D7DEE7] bg-white text-[#667386] hover:border-[#C7D0DB] hover:bg-[#F3F5F8] hover:text-[#445166]",
+                ? "border-brand-line bg-brand-soft text-brand-ink hover:bg-brand-soft-2"
+                : "border-line-subtle bg-surface text-ink-muted hover:border-line hover:bg-surface-2 hover:text-ink",
             ].join(" ")}
           >
             <Bell className="h-[17px] w-[17px]" strokeWidth={1.8} />
 
             {unreadNotifications.length > 0 && (
-              <span className="absolute -right-1 -top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 border-white bg-[#102A66] px-1 text-[9px] font-bold leading-none text-white">
+              <span aria-hidden="true" className="absolute -right-1 -top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-warning-fill px-1 text-[11px] font-semibold leading-none text-white tabular-nums ring-2 ring-[var(--m-canvas)]">
                 {unreadNotifications.length > 99
                   ? "99+"
                   : unreadNotifications.length}
@@ -756,7 +756,7 @@ export default function ClientFloatingActions() {
           <DialogHeader>
             <div className="flex items-center justify-between gap-4">
               <div>
-                <DialogTitle className="text-[#182A45]">
+                <DialogTitle className="text-ink">
                   Notificaciones
                 </DialogTitle>
                 <DialogDescription>
@@ -770,7 +770,7 @@ export default function ClientFloatingActions() {
                   variant="ghost"
                   size="sm"
                   onClick={handleMarkAllNotificationsRead}
-                  className="text-xs text-[#173B8F] hover:bg-[#173B8F] hover:text-white"
+                  className="text-xs text-brand-ink hover:bg-brand hover:text-on-brand"
                 >
                   Marcar todas como leídas
                 </Button>
@@ -782,18 +782,18 @@ export default function ClientFloatingActions() {
             {notifications.length === 0 ? (
               <div className="py-12 text-center">
                 <Bell
-                  className="mx-auto mb-3 h-7 w-7 text-[#B0B8C4]"
+                  className="mx-auto mb-3 h-7 w-7 text-ink-muted"
                   strokeWidth={1.5}
                 />
-                <p className="text-sm font-semibold text-[#26344A]">
+                <p className="text-sm font-semibold text-ink">
                   No tienes notificaciones
                 </p>
-                <p className="mt-1 text-xs text-[#8792A3]">
+                <p className="mt-1 text-xs text-ink-muted">
                   Aquí aparecerán los avisos importantes.
                 </p>
               </div>
             ) : (
-              <div className="divide-y divide-[#EEF1F5]">
+              <div className="divide-y divide-divider">
                 {notifications.map((notification) => {
                   const projectName = notification.project_id
                     ? projectById.get(notification.project_id)?.nombre
@@ -804,33 +804,33 @@ export default function ClientFloatingActions() {
                       key={notification.id}
                       type="button"
                       onClick={() => handleMarkNotificationRead(notification)}
-                      className="flex w-full gap-3 py-4 text-left transition first:pt-1 hover:bg-[#FAFBFC]"
+                      className="flex w-full gap-3 py-4 text-left transition first:pt-1 hover:bg-surface-2"
                     >
                       <span
                         className={[
                           "mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full",
                           notification.read_at
                             ? "bg-transparent"
-                            : "bg-[#173B8F]",
+                            : "bg-brand",
                         ].join(" ")}
                       />
 
                       <span className="min-w-0 flex-1">
                         <span className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between">
-                          <span className="text-sm font-semibold text-[#26344A]">
+                          <span className="text-sm font-semibold text-ink">
                             {notification.titulo}
                           </span>
-                          <span className="text-[10px] text-[#9AA4B2]">
+                          <span className="text-xs text-ink-muted">
                             {formatCompactDate(notification.created_at)}
                           </span>
                         </span>
 
-                        <span className="mt-1 block text-xs leading-5 text-[#718096]">
+                        <span className="mt-1 block text-xs leading-5 text-ink-muted">
                           {notification.mensaje}
                         </span>
 
                         {projectName && (
-                          <span className="mt-1.5 block text-[10px] font-medium text-[#173B8F]">
+                          <span className="mt-1.5 block text-xs font-medium text-brand-ink">
                             {projectName}
                           </span>
                         )}

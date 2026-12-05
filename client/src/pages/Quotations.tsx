@@ -1,3 +1,6 @@
+import { LEGAL_LINKS } from "@/lib/legalLinks";
+import { LegalDocumentConsent } from "@/components/legal/LegalDocumentConsent";
+import { StatGrid } from "@/components/modira/PageKit";
 import {
   useCallback,
   useEffect,
@@ -93,7 +96,17 @@ interface Quotation {
   workflow_status?: WorkflowStatus;
   workflow_version_label?: string;
   workflow_waiting_for_document?: boolean;
+  hosting_tier?: string | null;
+  hosting_monthly_price?: number | null;
 }
+
+// 241: servicio recurrente que el cliente acepta con el presupuesto (no suma al total).
+const QUOTE_HOSTING_LABELS: Record<string, string> = {
+  none: "Sin hosting",
+  basic: "Hosting Básico",
+  professional: "Hosting Profesional",
+  advanced: "Hosting Avanzado",
+};
 
 interface Project {
   id: string;
@@ -233,18 +246,18 @@ const quotationStatusClasses = (status: string) => {
   switch (normalize(status)) {
     case "aceptado":
     case "accepted":
-      return "bg-[#ECF8F1] text-[#247A49] border-[#CDE8D8]";
+      return "bg-success-bg text-success border-success-line";
     case "rechazado":
     case "rejected":
-      return "bg-[#F4F6F8] text-[#667386] border-[#E0E5EA]";
+      return "bg-surface-3 text-ink-2 border-line-subtle";
     case "in_review":
     case "en revisión":
-      return "bg-[#FFF7E8] text-[#8B640F] border-[#F0DEB7]";
+      return "bg-warning-bg text-warning border-warning-line";
     case "actualizando versión":
     case "updating":
-      return "bg-[#F4F6F8] text-[#667386] border-[#E0E5EA]";
+      return "bg-surface-3 text-ink-2 border-line-subtle";
     default:
-      return "bg-[#F3F0F6] text-[#4B3E57] border-[#DDD7E5]";
+      return "bg-warning-bg text-warning border-warning-line";
   }
 };
 
@@ -252,18 +265,18 @@ const quotationStatusDot = (status: string) => {
   switch (normalize(status)) {
     case "aceptado":
     case "accepted":
-      return "bg-[#247A49]";
+      return "bg-success-fill";
     case "rechazado":
     case "rejected":
-      return "bg-[#98A2B3]";
+      return "bg-ink-faint";
     case "in_review":
     case "en revisión":
-      return "bg-[#A56A00]";
+      return "bg-warning-fill";
     case "actualizando versión":
     case "updating":
-      return "bg-[#98A2B3]";
+      return "bg-ink-faint";
     default:
-      return "bg-[#4B3E57]";
+      return "bg-warning-fill";
   }
 };
 
@@ -338,11 +351,11 @@ const SectionTitle = ({
   <div className="mb-5 flex items-end justify-between gap-4">
     <div className="min-w-0">
       {eyebrow && (
-        <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#7C8797]">
+        <p className="mb-1 m-mono text-ink-muted">
           {eyebrow}
         </p>
       )}
-      <h2 className="text-xl font-semibold tracking-tight text-[#182A45] sm:text-2xl">
+      <h2 className="m-h2 text-ink sm:text-[22px]">
         {title}
       </h2>
     </div>
@@ -350,173 +363,21 @@ const SectionTitle = ({
   </div>
 );
 
-const ClientAreaSidebar = ({
-  isOpen,
-  onToggle,
-  location,
-  onNavigate,
-  onLogout,
-}: {
+/*
+ * La navegación del área de cliente vive ahora en el armazón compartido
+ * (components/ClientShell.tsx, montado por ClientRoute) como barra
+ * superior. Este componente se mantiene como no-op para no alterar el
+ * resto de la página; los destinos (incluidos #perfil y #ayuda) siguen
+ * disponibles desde la barra superior y el menú de cuenta.
+ */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+const ClientAreaSidebar = (_props: {
   isOpen: boolean;
   onToggle: () => void;
   location: string;
   onNavigate: (path: string) => void;
   onLogout: () => void;
-}) => {
-  const navigationItems = [
-    { label: "Inicio", path: "/area-cliente", icon: Home },
-    { label: "Mi perfil", path: "#perfil", icon: UserRound },
-    {
-      label: "Mis proyectos",
-      path: "/area-cliente/proyectos",
-      icon: BriefcaseBusiness,
-    },
-    {
-      label: "Mantenimiento",
-      path: "/area-cliente/mantenimiento",
-      icon: Wrench,
-    },
-    {
-      label: "Presupuestos",
-      path: "/area-cliente/presupuestos",
-      icon: FileText,
-    },
-    {
-      label: "Facturación",
-      path: "/area-cliente/facturacion",
-      icon: Receipt,
-    },
-    {
-      label: "Documentos",
-      path: "/area-cliente/documentos",
-      icon: FileText,
-    },
-    {
-      label: "Soporte técnico",
-      path: "/area-cliente/soporte",
-      icon: Wrench,
-    },
-    { label: "Ayuda", path: "#ayuda", icon: CircleHelp },
-  ];
-
-  const isActive = (path: string) => {
-    if (path.startsWith("#")) return false;
-    if (path === "/area-cliente") return location === "/area-cliente";
-    return location.startsWith(path);
-  };
-
-  return (
-    <>
-      {isOpen && (
-        <button
-          type="button"
-          aria-label="Cerrar menú"
-          onClick={onToggle}
-          className="fixed inset-0 z-40 bg-[#102A66]/5 lg:hidden"
-        />
-      )}
-
-      <aside
-        className={[
-          "fixed left-0 top-0 z-50 flex h-screen flex-col border-r border-[#E3E8EE] bg-white transition-[width] duration-200 ease-out",
-          isOpen ? "w-[236px]" : "w-[62px]",
-        ].join(" ")}
-      >
-        <div className="flex h-[72px] shrink-0 items-center border-b border-[#E8ECF2] px-3">
-          {isOpen ? (
-            <>
-              <div className="flex min-w-0 flex-1 items-center px-2">
-                <span className="modira-font text-lg tracking-wide text-[#26344A]">
-                  MODIRA
-                </span>
-              </div>
-
-              <button
-                type="button"
-                onClick={onToggle}
-                aria-label="Cerrar menú"
-                title="Cerrar menú"
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[#718096] transition-colors hover:bg-[#F2F5F9] hover:text-[#173B8F]"
-              >
-                <X className="h-4 w-4" strokeWidth={1.8} />
-              </button>
-            </>
-          ) : (
-            <button
-              type="button"
-              onClick={onToggle}
-              aria-label="Abrir menú"
-              title="Abrir menú"
-              className="flex h-8 w-full items-center justify-center rounded-md text-[#718096] transition-colors hover:bg-[#F2F5F9] hover:text-[#173B8F]"
-            >
-              <Menu className="h-5 w-5" strokeWidth={1.8} />
-            </button>
-          )}
-        </div>
-
-        <nav className="flex-1 overflow-y-auto px-2 py-4">
-          <div className="space-y-1">
-            {navigationItems.map((item) => {
-              const Icon = item.icon;
-              const active = isActive(item.path);
-
-              return (
-                <button
-                  key={item.label}
-                  type="button"
-                  onClick={() => onNavigate(item.path)}
-                  title={!isOpen ? item.label : undefined}
-                  className={[
-                    "group flex w-full items-center rounded-md text-left transition-colors duration-150",
-                    isOpen
-                      ? "gap-3 px-3 py-2.5"
-                      : "justify-center px-2 py-2.5",
-                    active
-                      ? "bg-[#173B8F] text-white"
-                      : "text-[#647187] hover:bg-[#F3F5F8] hover:text-[#173B8F]",
-                  ].join(" ")}
-                >
-                  <Icon
-                    className="h-[17px] w-[17px] shrink-0"
-                    strokeWidth={1.75}
-                  />
-
-                  {isOpen && (
-                    <span className="truncate text-[12px] font-medium">
-                      {item.label}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </nav>
-
-        <div className="shrink-0 border-t border-[#E8ECF2] p-2">
-          <button
-            type="button"
-            onClick={onLogout}
-            title={!isOpen ? "Cerrar sesión" : undefined}
-            className={[
-              "flex w-full items-center rounded-md text-[#718096] transition-colors duration-150 hover:bg-[#F3F5F8] hover:text-[#173B8F]",
-              isOpen
-                ? "gap-3 px-3 py-2.5"
-                : "justify-center px-2 py-2.5",
-            ].join(" ")}
-          >
-            <LogOut
-              className="h-[17px] w-[17px] shrink-0"
-              strokeWidth={1.75}
-            />
-            {isOpen && (
-              <span className="text-[12px] font-medium">Cerrar sesión</span>
-            )}
-          </button>
-        </div>
-      </aside>
-    </>
-  );
-};
+}) => null;
 
 export default function Quotations() {
   const { user, signOut, loading: authLoading } = useAuth();
@@ -671,6 +532,8 @@ setAcknowledged(false);
             "precio_base",
             "iva_porcentaje",
             "precio_total",
+            "hosting_tier",
+            "hosting_monthly_price",
             "irpf_aplicado",
             "irpf_porcentaje",
             "irpf_importe",
@@ -880,6 +743,8 @@ if (ownerIds.length > 0) {
               "precio_base",
               "iva_porcentaje",
               "precio_total",
+              "hosting_tier",
+              "hosting_monthly_price",
               "irpf_aplicado",
               "irpf_porcentaje",
               "irpf_importe",
@@ -1156,6 +1021,8 @@ const handleViewPdf = async (
     return false;
   }
 
+  pdfWindow.opener = null;
+
   const signedUrl = await createQuotationSignedUrl(quotation);
 
   if (!signedUrl) {
@@ -1186,6 +1053,7 @@ const handleViewPdf = async (
       toast.error("El navegador ha bloqueado la apertura del PDF.");
       return;
     }
+    pdfWindow.opener = null;
     const { data, error: storageError } = await supabase.storage
       .from("quotations")
       .createSignedUrl(version.document_path, 60 * 10);
@@ -1467,6 +1335,25 @@ const handleSignAndAcceptQuotation = async (
     }
 
     /*
+     * 1 bis. Registrar la aceptación expresa de las Condiciones generales de
+     * contratación y del Acuerdo de encargo con el hash del texto mostrado;
+     * el servidor rechaza si ya no es la versión vigente. Idempotente.
+     */
+    const { error: legalError } = await supabase.rpc(
+      "record_contract_legal_acceptance",
+      {
+        p_quotation_id: quotation.id,
+        p_contract_terms_accepted: Boolean(contractLegalHashes.contract_terms),
+        p_dpa_accepted: Boolean(contractLegalHashes.data_processing_agreement),
+        p_expected_hashes: { ...contractLegalHashes },
+      },
+    );
+
+    if (legalError) {
+      throw legalError;
+    }
+
+    /*
      * 2. Enviar la firma a la Edge Function.
      *
      * La Edge Function genera el PDF firmado y ejecuta
@@ -1523,7 +1410,7 @@ const handleSignAndAcceptQuotation = async (
 
   if (authLoading || loading) {
     return (
-      <div className="min-h-screen bg-[#FBFCFE]">
+      <div className="min-h-screen bg-canvas">
         <ClientAreaSidebar
           isOpen={sidebarOpen}
           onToggle={() => setSidebarOpen((value) => !value)}
@@ -1532,30 +1419,30 @@ const handleSignAndAcceptQuotation = async (
           onLogout={handleLogout}
         />
 
-        <main
+        <div
           className={[
-            sidebarOpen ? "ml-[62px] lg:ml-[236px]" : "ml-[62px]",
+            "",
             "[scrollbar-gutter:stable]",
           ].join(" ")}
         >
-          <ClientFloatingActions />
+          {/* Calendario y notificaciones: ahora en la barra superior (ClientShell) */}
 
           <div className="mx-auto flex min-h-screen max-w-[1380px] items-center justify-center px-5 sm:px-8 lg:px-12">
             <div className="text-center">
-              <Loader2 className="mx-auto mb-3 h-7 w-7 animate-spin text-[#173B8F]" />
-              <p className="text-[12px] text-[#718096]">
+              <Loader2 className="mx-auto mb-3 h-7 w-7 animate-spin text-brand-ink" />
+              <p className="text-[12px] text-ink-muted">
                 Cargando presupuestos...
               </p>
             </div>
           </div>
-        </main>
+        </div>
       </div>
     );
   }
 
   if (isDetailMode) {
     return (
-      <div className="min-h-screen bg-[#FBFCFE] text-[#26344A]">
+      <div className="min-h-screen bg-canvas text-ink">
         <ClientAreaSidebar
           isOpen={sidebarOpen}
           onToggle={() => setSidebarOpen((value) => !value)}
@@ -1564,20 +1451,20 @@ const handleSignAndAcceptQuotation = async (
           onLogout={handleLogout}
         />
 
-        <main
+        <div
           className={[
-            sidebarOpen ? "ml-[62px] lg:ml-[236px]" : "ml-[62px]",
+            "",
             "[scrollbar-gutter:stable]",
           ].join(" ")}
         >
-          <ClientFloatingActions />
+          {/* Calendario y notificaciones: ahora en la barra superior (ClientShell) */}
 
-          <div className="mx-auto max-w-[1380px] px-5 pb-20 pt-10 sm:px-8 lg:px-12">
-            <section className="mb-8 border-b border-[#E6EAF0] pb-8">
+          <div className="m-page mx-auto w-full max-w-[1320px] px-4 pb-10 pt-6 sm:px-6 sm:pt-8 lg:px-10 lg:pb-16 lg:pt-10">
+            <section className="mb-6 sm:mb-8">
               <button
                 type="button"
                 onClick={closeQuotation}
-                className="mb-5 inline-flex items-center gap-1.5 text-[11px] font-medium text-[#718096] transition-colors hover:text-[#173B8F]"
+                className="mb-5 inline-flex items-center gap-1.5 text-xs font-medium text-ink-muted transition-colors hover:text-brand-ink"
               >
                 <ArrowRight className="h-3.5 w-3.5 rotate-180" />
                 Volver a mis presupuestos
@@ -1585,25 +1472,25 @@ const handleSignAndAcceptQuotation = async (
 
               {detailLoading && !selectedQuotation ? (
                 <div className="py-6">
-                  <Loader2 className="h-6 w-6 animate-spin text-[#173B8F]" />
+                  <Loader2 className="h-6 w-6 animate-spin text-brand-ink" />
                 </div>
               ) : selectedQuotation ? (
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
                   <div>
-                    <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#7C8797]">
+                    <p className="mb-1 m-mono text-ink-muted">
                       Área de Cliente
                     </p>
-                    <h1 className="text-2xl font-semibold tracking-tight text-[#182A45] sm:text-3xl">
+                    <h1 className="m-page-title">
                       {selectedQuotation.titulo || "Presupuesto"}
                     </h1>
-                    <p className="mt-1.5 text-sm text-[#718096]">
+                    <p className="mt-1.5 text-sm text-ink-muted">
                       {selectedQuotation.numero_presupuesto}
                       {selectedProjectName
                         ? ` · ${selectedProjectName}`
                         : ""}
                     </p>
                     {selectedQuotation.project_id && (
-                      <p className="mt-1 text-[10px] font-medium uppercase tracking-[0.1em] text-[#98A2B3]">
+                      <p className="mt-1 m-mono text-ink-muted">
                         Responsable · {selectedProjectOwnerLabel}
                       </p>
                     )}
@@ -1611,7 +1498,7 @@ const handleSignAndAcceptQuotation = async (
 
                   <span
                     className={[
-                      "inline-flex w-fit rounded-full border px-3 py-1.5 text-[10px] font-semibold",
+                      "inline-flex w-fit rounded-full border px-3 py-1.5 text-xs font-semibold",
                       quotationStatusClasses(quotationDisplayStatus(selectedQuotation)),
                     ].join(" ")}
                   >
@@ -1628,17 +1515,17 @@ const handleSignAndAcceptQuotation = async (
             </section>
 
             {error && !selectedQuotation ? (
-              <div className="border-y border-[#E7EBF0] py-8">
+              <div className="rounded-2xl border border-line-subtle bg-surface p-5 sm:p-8">
                 <div className="flex items-start gap-3">
                   <AlertCircle
-                    className="mt-0.5 h-5 w-5 shrink-0 text-[#B53A3A]"
+                    className="mt-0.5 h-5 w-5 shrink-0 text-danger"
                     strokeWidth={1.7}
                   />
                   <div>
-                    <p className="text-[13px] font-semibold text-[#26344A]">
+                    <p className="text-[13px] font-semibold text-ink">
                       No se pudo cargar el presupuesto
                     </p>
-                    <p className="mt-1 text-[12px] leading-5 text-[#718096]">
+                    <p className="mt-1 text-[12px] leading-5 text-ink-muted">
                       {error}
                     </p>
                   </div>
@@ -1686,18 +1573,18 @@ const handleSignAndAcceptQuotation = async (
   }
 />
             ) : (
-              <div className="border-y border-[#E7EBF0] py-14 text-center">
-                <Loader2 className="mx-auto h-7 w-7 animate-spin text-[#173B8F]" />
+              <div className="rounded-2xl border border-dashed border-line px-6 py-14 text-center">
+                <Loader2 className="mx-auto h-7 w-7 animate-spin text-brand-ink" />
               </div>
             )}
           </div>
-        </main>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-[#FBFCFE] text-[#26344A]">
+    <div className="min-h-screen bg-canvas text-ink">
       <ClientAreaSidebar
         isOpen={sidebarOpen}
         onToggle={() => setSidebarOpen((value) => !value)}
@@ -1706,25 +1593,25 @@ const handleSignAndAcceptQuotation = async (
         onLogout={handleLogout}
       />
 
-      <main
+      <div
         className={[
-          sidebarOpen ? "ml-[62px] lg:ml-[236px]" : "ml-[62px]",
+          "",
           "[scrollbar-gutter:stable]",
         ].join(" ")}
       >
-        <ClientFloatingActions />
+        {/* Calendario y notificaciones: ahora en la barra superior (ClientShell) */}
 
-        <div className="mx-auto max-w-[1380px] px-5 pb-20 pt-10 sm:px-8 lg:px-12">
-          <section className="mb-8 border-b border-[#E6EAF0] pb-8">
+        <div className="m-page mx-auto w-full max-w-[1320px] px-4 pb-10 pt-6 sm:px-6 sm:pt-8 lg:px-10 lg:pb-16 lg:pt-10">
+          <section className="mb-6 sm:mb-8">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
               <div>
-                <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#7C8797]">
+                <p className="mb-1 m-mono text-ink-muted">
                   Área de Cliente
                 </p>
-                <h1 className="text-2xl font-semibold tracking-tight text-[#182A45] sm:text-3xl">
+                <h1 className="m-page-title">
                   Mis presupuestos
                 </h1>
-                <p className="mt-1.5 max-w-2xl text-sm text-[#718096]">
+                <p className="mt-1.5 max-w-2xl text-sm text-ink-muted">
                   Consulta el estado, importe, documentación y toda la
                   información asociada a tus presupuestos.
                 </p>
@@ -1732,8 +1619,9 @@ const handleSignAndAcceptQuotation = async (
             </div>
           </section>
 
-          <section className="mb-10 grid grid-cols-2 divide-x divide-y divide-[#E5E9EF] border-y border-[#E5E9EF] bg-white/40 lg:grid-cols-4 lg:divide-y-0">
-            {[
+          <StatGrid
+            className="mb-10"
+            items={[
               {
                 label: "Total de presupuestos",
                 value: counts.total,
@@ -1742,106 +1630,45 @@ const handleSignAndAcceptQuotation = async (
                     ? "Presupuesto registrado"
                     : "Presupuestos registrados",
                 icon: FileText,
-                active: counts.total > 0,
               },
               {
                 label: "Presupuestos pendientes",
+                tone: counts.pending > 0 ? ("warning" as const) : ("default" as const),
                 value: counts.pending,
                 detail: "Pendientes de respuesta",
                 icon: Clock3,
-                active: counts.pending > 0,
               },
               {
                 label: "Presupuestos aceptados",
+                lead: true,
                 value: counts.accepted,
                 detail: "Aceptados",
                 icon: Check,
-                active: counts.accepted > 0,
               },
               {
                 label: "Presupuestos rechazados",
                 value: counts.rejected,
                 detail: "Rechazados",
                 icon: AlertCircle,
-                active: counts.rejected > 0,
               },
-            ].map((item) => {
-              const Icon = item.icon;
-
-              return (
-                <div
-                  key={item.label}
-                  className={[
-                    "min-h-[116px] px-5 py-5 sm:px-7",
-                    item.active
-                      ? "bg-[#173B8F] text-white"
-                      : "bg-white/50 text-[#1E2D43]",
-                  ].join(" ")}
-                >
-                  <div className="flex h-full items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p
-                        className={[
-                          "text-[10px] font-semibold uppercase tracking-[0.13em]",
-                          item.active
-                            ? "text-white/75"
-                            : "text-[#8A95A4]",
-                        ].join(" ")}
-                      >
-                        {item.label}
-                      </p>
-
-                      <p
-                        className={[
-                          "mt-2 text-2xl font-semibold tracking-tight",
-                          item.active ? "text-white" : "text-[#1E2D43]",
-                        ].join(" ")}
-                      >
-                        {item.value}
-                      </p>
-
-                      <p
-                        className={[
-                          "mt-0.5 truncate text-xs",
-                          item.active
-                            ? "text-white/80"
-                            : "text-[#8A95A4]",
-                        ].join(" ")}
-                      >
-                        {item.detail}
-                      </p>
-                    </div>
-
-                    <Icon
-                      className={[
-                        "mt-0.5 h-4 w-4 shrink-0",
-                        item.active
-                          ? "text-white/80"
-                          : "text-[#A1AAB7]",
-                      ].join(" ")}
-                      strokeWidth={1.7}
-                    />
-                  </div>
-                </div>
-              );
-            })}
-          </section>
+            ]}
+          />
 
           <section>
             <SectionTitle
               eyebrow="Cartera de presupuestos"
               title="Todos tus presupuestos"
               action={
-                <span className="text-[11px] text-[#8A95A5]">
+                <span className="text-xs text-ink-muted">
                   {filteredQuotations.length} de {quotations.length}
                 </span>
               }
             />
 
-            <div className="mb-8 border border-[#E3E8EE] bg-white p-4 sm:p-5">
-              <div className="flex h-11 items-center gap-3 rounded-lg border border-[#E3E8EE] bg-[#F8FAFC] px-3.5 transition-all focus-within:border-[#173B8F] focus-within:ring-1 focus-within:ring-[#173B8F]">
+            <div className="mb-8 border border-line-subtle bg-surface p-4 sm:p-5">
+              <div className="flex h-11 items-center gap-3 rounded-lg border border-line-subtle bg-surface-2 px-3.5 transition-all focus-within:border-brand focus-within:ring-1 focus-within:ring-brand">
                 <Search
-                  className="h-4 w-4 shrink-0 text-[#8F9AAA]"
+                  className="h-4 w-4 shrink-0 text-ink-muted"
                   strokeWidth={1.7}
                 />
 
@@ -1849,12 +1676,12 @@ const handleSignAndAcceptQuotation = async (
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
                   placeholder="Buscar presupuesto por título, número o proyecto..."
-                  className="h-full min-w-0 !border-0 !bg-transparent !p-0 text-[13px] text-[#344054] !shadow-none !outline-none placeholder:text-[#9AA4B2] focus:!border-0 focus:!outline-none focus:!ring-0 focus-visible:!border-0 focus-visible:!outline-none focus-visible:!ring-0 focus-visible:ring-offset-0"
+                  className="h-full min-w-0 !border-0 !bg-transparent !p-0 text-[13px] text-ink !shadow-none !outline-none placeholder:text-ink-muted focus:!border-0 focus:!outline-none focus:!ring-0 focus-visible:!border-0 focus-visible:!outline-none focus-visible:!ring-0 focus-visible:ring-offset-0"
                 />
               </div>
 
               <div className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-2.5">
-                <span className="mr-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#8A95A5]">
+                <span className="mr-1 m-mono text-ink-muted">
                   Estado
                 </span>
 
@@ -1869,9 +1696,7 @@ const handleSignAndAcceptQuotation = async (
                       onClick={() => setStatusFilter(status)}
                       className={[
                         "rounded-full border px-[18px] py-2 text-[12px] font-medium transition-all",
-                        active
-                          ? "border-[#173B8F] bg-[#173B8F] text-white"
-                          : "border-[#DCE2E9] bg-white text-[#667386] hover:border-[#C6CFDA] hover:bg-[#F7F9FB] hover:text-[#173B8F]",
+                        "border-line-subtle bg-surface text-ink-2 hover:border-line hover:bg-surface-2 hover:text-brand-ink",
                       ].join(" ")}
                     >
                       {label}
@@ -1882,37 +1707,37 @@ const handleSignAndAcceptQuotation = async (
             </div>
 
             {error ? (
-              <div className="border-y border-[#E7EBF0] py-8">
+              <div className="rounded-2xl border border-line-subtle bg-surface p-5 sm:p-8">
                 <div className="flex items-start gap-3">
                   <AlertCircle
-                    className="mt-0.5 h-5 w-5 shrink-0 text-[#B53A3A]"
+                    className="mt-0.5 h-5 w-5 shrink-0 text-danger"
                     strokeWidth={1.7}
                   />
 
                   <div>
-                    <p className="text-[13px] font-semibold text-[#26344A]">
+                    <p className="text-[13px] font-semibold text-ink">
                       No se pudieron cargar los presupuestos
                     </p>
-                    <p className="mt-1 text-[12px] leading-5 text-[#718096]">
+                    <p className="mt-1 text-[12px] leading-5 text-ink-muted">
                       {error}
                     </p>
                   </div>
                 </div>
               </div>
             ) : filteredQuotations.length === 0 ? (
-              <div className="border-y border-[#E7EBF0] py-12 text-center">
+              <div className="rounded-2xl border border-dashed border-line px-6 py-12 text-center">
                 <FileText
-                  className="mx-auto mb-4 h-7 w-7 text-[#AAB3BF]"
+                  className="mx-auto mb-4 h-7 w-7 text-ink-muted"
                   strokeWidth={1.6}
                 />
 
-                <p className="text-[14px] font-semibold text-[#344054]">
+                <p className="text-[14px] font-semibold text-ink">
                   {quotations.length
                     ? "No hay presupuestos que coincidan"
                     : "Todavía no tienes presupuestos"}
                 </p>
 
-                <p className="mx-auto mt-2 max-w-md text-[12px] leading-5 text-[#8792A2]">
+                <p className="mx-auto mt-2 max-w-md text-[12px] leading-5 text-ink-muted">
                   {quotations.length
                     ? "Prueba con otro título, número, proyecto o estado."
                     : "Cuando tengas un presupuesto asociado a tu cuenta aparecerá en este apartado."}
@@ -1932,7 +1757,7 @@ const signedDocument = signedDocuments[quotation.id]?.[0];
                   return (
                     <article
                       key={quotation.id}
-                      className="group relative overflow-hidden rounded-[20px] border border-[#E1E7EE] bg-white transition-all duration-200 hover:-translate-y-[1px] hover:border-[#CDD6E0] hover:shadow-[0_14px_34px_rgba(24,42,69,0.07)]"
+                      className="group relative overflow-hidden rounded-2xl border border-line-subtle bg-surface transition-all duration-200 hover:-translate-y-[1px] hover:border-line hover:shadow-sm"
                     >
                       <div className="relative px-5 py-5 sm:px-7 sm:py-6">
                         <div className="flex items-start gap-6">
@@ -1946,13 +1771,13 @@ const signedDocument = signedDocuments[quotation.id]?.[0];
                                 aria-hidden="true"
                               />
 
-                              <h3 className="min-w-0 text-[17px] font-semibold leading-tight tracking-[-0.015em] text-[#1F3048] sm:text-[18px]">
+                              <h3 className="min-w-0 text-[17px] font-semibold leading-tight tracking-[-0.015em] text-ink sm:text-[18px]">
                                 {quotation.titulo || "Presupuesto"}
                               </h3>
 
                               <span
                                 className={[
-                                  "rounded-full border px-2.5 py-1 text-[10px] font-semibold leading-none",
+                                  "rounded-full border px-2.5 py-1 text-xs font-semibold leading-none",
                                   quotationStatusClasses(quotationDisplayStatus(quotation)),
                                 ].join(" ")}
                               >
@@ -1960,57 +1785,57 @@ const signedDocument = signedDocuments[quotation.id]?.[0];
                               </span>
                             </div>
 
-                            <p className="mt-2 text-[10px] font-medium uppercase tracking-[0.1em] text-[#98A2B3]">
+                            <p className="mt-2 m-mono text-ink-muted">
                               {quotation.numero_presupuesto}
                               {projectName ? ` · ${projectName}` : ""}
                             </p>
 
                             {quotation.project_id && (
-                              <p className="mt-1 text-[10px] font-medium uppercase tracking-[0.1em] text-[#98A2B3]">
+                              <p className="mt-1 m-mono text-ink-muted">
                                 Responsable · {projectOwnerLabel(quotation.project_id)}
                               </p>
                             )}
 
-                            <p className="mt-3 max-w-3xl text-[12px] leading-5 text-[#718096]">
+                            <p className="mt-3 max-w-3xl text-[12px] leading-5 text-ink-muted">
                               {quotation.descripcion_detallada ||
                                 "Este presupuesto todavía no tiene una descripción disponible."}
                             </p>
 
                             <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-3">
                               <div>
-                                <p className="text-[9px] font-semibold uppercase tracking-[0.14em] text-[#98A2B3]">
+                                <p className="m-mono text-ink-muted">
                                   Emisión
                                 </p>
-                                <p className="mt-1 text-[11px] font-medium text-[#445166]">
+                                <p className="mt-1 text-xs font-medium text-ink-2">
                                   {formatCompactDate(quotation.fecha_emision)}
                                 </p>
                               </div>
 
-                              <div className="h-7 w-px bg-[#E8ECF1]" />
+                              <div className="h-7 w-px bg-line-subtle" />
 
                               <div>
-                                <p className="text-[9px] font-semibold uppercase tracking-[0.14em] text-[#98A2B3]">
+                                <p className="m-mono text-ink-muted">
                                   Validez
                                 </p>
                                 <p
                                   className={[
-                                    "mt-1 text-[11px] font-medium",
+                                    "mt-1 text-xs font-medium",
                                     isQuotationExpired(quotation)
-                                      ? "text-[#A56A00]"
-                                      : "text-[#445166]",
+                                      ? "text-warning"
+                                      : "text-ink-2",
                                   ].join(" ")}
                                 >
                                   {formatCompactDate(quotation.fecha_validez)}
                                 </p>
                               </div>
 
-                              <div className="h-7 w-px bg-[#E8ECF1]" />
+                              <div className="h-7 w-px bg-line-subtle" />
 
                               <div>
-                                <p className="text-[9px] font-semibold uppercase tracking-[0.14em] text-[#98A2B3]">
+                                <p className="m-mono text-ink-muted">
                                   Servicios
                                 </p>
-                                <p className="mt-1 text-[11px] font-medium text-[#445166]">
+                                <p className="mt-1 text-xs font-medium text-ink-2">
                                   {serviceCount
                                     ? `${serviceCount} ${
                                         serviceCount === 1
@@ -2021,22 +1846,22 @@ const signedDocument = signedDocuments[quotation.id]?.[0];
                                 </p>
                               </div>
 
-                              <div className="h-7 w-px bg-[#E8ECF1]" />
+                              <div className="h-7 w-px bg-line-subtle" />
 
                               <div>
-                                <p className="text-[9px] font-semibold uppercase tracking-[0.14em] text-[#98A2B3]">
+                                <p className="m-mono text-ink-muted">
                                   Total
                                 </p>
-                                <p className="mt-1 text-[11px] font-semibold text-[#26344A]">
+                                <p className="mt-1 text-xs font-semibold text-ink">
                                   {formatCurrency(quotation.precio_total)}
                                 </p>
                               </div>
                             </div>
 
-                            <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-[#EEF1F4] pt-4 text-[11px]">
-                              <span className="inline-flex items-center gap-1.5 text-[#7A8595]">
+                            <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-divider pt-4 text-xs">
+                              <span className="inline-flex items-center gap-1.5 text-ink-muted">
                                 <FileText
-                                  className="h-3.5 w-3.5 text-[#9AA4B2]"
+                                  className="h-3.5 w-3.5 text-ink-muted"
                                   strokeWidth={1.7}
                                 />
                                 Versión{" "}
@@ -2047,11 +1872,11 @@ const signedDocument = signedDocuments[quotation.id]?.[0];
                               <div className="ml-auto flex items-center gap-2">
                                 {(signedDocument?.signed_document_path || quotation.document_path) && (
   <>
-    <span className="hidden h-4 w-px bg-[#E5E9EE] sm:block" />
+    <span className="hidden h-4 w-px bg-line-subtle sm:block" />
 
-    <span className="inline-flex items-center gap-1.5 text-[#7A8595]">
+    <span className="inline-flex items-center gap-1.5 text-ink-muted">
       <Download
-        className="h-3.5 w-3.5 text-[#9AA4B2]"
+        className="h-3.5 w-3.5 text-ink-muted"
         strokeWidth={1.7}
       />
       {signedDocument?.signed_document_path
@@ -2069,7 +1894,7 @@ const signedDocument = signedDocuments[quotation.id]?.[0];
         onClick={() => void handleViewSignedDocument(signedDocument)}
         aria-label={`Ver PDF firmado de ${quotation.numero_presupuesto}`}
         title="Ver PDF firmado"
-        className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#CDE8D8] bg-white text-[#247A49] transition-colors hover:bg-[#ECF8F1]"
+        className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-success-line bg-surface text-success transition-colors hover:bg-success-bg"
       >
         <FileText
           className="h-4 w-4"
@@ -2082,7 +1907,7 @@ const signedDocument = signedDocuments[quotation.id]?.[0];
         onClick={() => void handleDownloadSignedDocument(signedDocument)}
         aria-label={`Descargar PDF firmado de ${quotation.numero_presupuesto}`}
         title="Descargar PDF firmado"
-        className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#CDE8D8] bg-white text-[#247A49] transition-colors hover:bg-[#ECF8F1]"
+        className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-success-line bg-surface text-success transition-colors hover:bg-success-bg"
       >
         <Download
           className="h-4 w-4"
@@ -2098,7 +1923,7 @@ const signedDocument = signedDocuments[quotation.id]?.[0];
           onClick={() => void handleViewPdf(quotation)}
           aria-label={`Ver PDF de ${quotation.numero_presupuesto}`}
           title="Ver PDF"
-          className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#DCE2E9] bg-white text-[#667386] transition-colors hover:border-[#173B8F] hover:bg-[#F3F6FC] hover:text-[#173B8F]"
+          className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-line-subtle bg-surface text-ink-2 transition-colors hover:border-brand hover:bg-surface-2 hover:text-brand-ink"
         >
           <FileText
             className="h-4 w-4"
@@ -2111,7 +1936,7 @@ const signedDocument = signedDocuments[quotation.id]?.[0];
           onClick={() => void handleDownloadPdf(quotation)}
           aria-label={`Descargar PDF de ${quotation.numero_presupuesto}`}
           title="Descargar PDF"
-          className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#DCE2E9] bg-white text-[#667386] transition-colors hover:border-[#173B8F] hover:bg-[#F3F6FC] hover:text-[#173B8F]"
+          className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-line-subtle bg-surface text-ink-2 transition-colors hover:border-brand hover:bg-surface-2 hover:text-brand-ink"
         >
           <Download
             className="h-4 w-4"
@@ -2125,7 +1950,7 @@ const signedDocument = signedDocuments[quotation.id]?.[0];
   <button
     type="button"
     onClick={() => openQuotation(quotation.id)}
-    className="inline-flex items-center gap-1.5 font-semibold text-[#173B8F] transition-all hover:gap-2 hover:text-[#102A66]"
+    className="inline-flex items-center gap-1.5 font-semibold text-brand-ink transition-all hover:gap-2 hover:text-brand-ink"
   >
     Consultar presupuesto
     <ArrowRight className="h-3.5 w-3.5" />
@@ -2144,7 +1969,7 @@ const signedDocument = signedDocuments[quotation.id]?.[0];
             )}
           </section>
         </div>
-      </main>
+      </div>
     </div>
   );
 }
@@ -2264,13 +2089,13 @@ responding: boolean;
   return (
     <div className="space-y-8">
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
-        <section className="border border-[#E3E8EE] bg-white p-5 sm:p-7">
+        <section className="border border-line-subtle bg-surface p-5 sm:p-7">
           <div className="flex items-start justify-between gap-4">
             <div>
-              <p className="text-[10px] font-semibold uppercase tracking-[0.15em] text-[#7C8797]">
+              <p className="m-mono text-ink-muted">
                 Detalle del presupuesto
               </p>
-              <h2 className="mt-1 text-xl font-semibold tracking-tight text-[#182A45]">
+              <h2 className="mt-1 text-xl font-semibold tracking-tight text-ink">
                 {quotation.titulo || "Presupuesto"}
               </h2>
             </div>
@@ -2282,7 +2107,7 @@ responding: boolean;
                   onClick={onViewPdf}
                   aria-label="Ver PDF"
                   title="Ver PDF"
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#DCE2E9] bg-white text-[#667386] transition-colors hover:border-[#173B8F] hover:bg-[#F3F6FC] hover:text-[#173B8F]"
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-line-subtle bg-surface text-ink-2 transition-colors hover:border-brand hover:bg-surface-2 hover:text-brand-ink"
                 >
                   <FileText className="h-4 w-4" strokeWidth={1.7} />
                 </button>
@@ -2292,7 +2117,7 @@ responding: boolean;
                   onClick={onDownloadPdf}
                   aria-label="Descargar PDF"
                   title="Descargar PDF"
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#DCE2E9] bg-white text-[#667386] transition-colors hover:border-[#173B8F] hover:bg-[#F3F6FC] hover:text-[#173B8F]"
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-line-subtle bg-surface text-ink-2 transition-colors hover:border-brand hover:bg-surface-2 hover:text-brand-ink"
                 >
                   <Download className="h-4 w-4" strokeWidth={1.7} />
                 </button>
@@ -2300,15 +2125,15 @@ responding: boolean;
             )}
           </div>
 
-          <div className="mt-6 overflow-hidden border border-[#E7EBF0]">
-            <div className="grid grid-cols-[minmax(0,1fr)_72px_110px] border-b border-[#E7EBF0] bg-[#F8FAFC] px-4 py-3 text-[9px] font-semibold uppercase tracking-[0.13em] text-[#8A95A5]">
+          <div className="mt-6 overflow-hidden rounded-2xl border border-line-subtle">
+            <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 border-b border-line-subtle bg-surface-2 px-4 py-3 m-mono text-ink-muted sm:grid-cols-[minmax(0,1fr)_72px_110px] sm:gap-0">
               <span>Servicio</span>
-              <span className="text-right">Cantidad</span>
+              <span className="hidden text-right sm:block">Cantidad</span>
               <span className="text-right">Importe</span>
             </div>
 
             {services.length > 0 ? (
-              <div className="divide-y divide-[#EEF1F4]">
+              <div className="divide-y divide-divider">
                 {services.map((service, index) => {
                   const quantity = Number(service.cantidad ?? 0);
                   const price = Number(service.precio ?? 0);
@@ -2316,17 +2141,18 @@ responding: boolean;
                   return (
                     <div
                       key={`${service.descripcion || "servicio"}-${index}`}
-                      className="grid grid-cols-[minmax(0,1fr)_72px_110px] px-4 py-3.5"
+                      className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 px-4 py-3.5 sm:grid-cols-[minmax(0,1fr)_72px_110px] sm:gap-0"
                     >
-                      <span className="pr-4 text-[11px] leading-5 text-[#536176]">
+                      <span className="min-w-0 pr-4 text-[13px] leading-5 text-ink-2 [overflow-wrap:anywhere]">
                         {service.descripcion || "Servicio"}
+                        <span className="mt-0.5 block text-xs text-ink-muted sm:hidden">Cantidad: {quantity}</span>
                       </span>
 
-                      <span className="text-right text-[11px] font-medium text-[#445166]">
+                      <span className="hidden text-right text-xs font-medium text-ink-2 sm:block">
                         {quantity}
                       </span>
 
-                      <span className="text-right text-[11px] font-semibold text-[#26344A]">
+                      <span className="text-right text-xs font-semibold text-ink">
                         {formatCurrency(quantity * price)}
                       </span>
                     </div>
@@ -2334,29 +2160,29 @@ responding: boolean;
                 })}
               </div>
             ) : (
-              <div className="px-4 py-7 text-center text-[11px] text-[#8792A2]">
+              <div className="px-4 py-7 text-center text-xs text-ink-muted">
                 No hay servicios detallados disponibles.
               </div>
             )}
           </div>
 
           {quotation.descripcion_detallada && (
-            <div className="mt-7 border-t border-[#EEF1F4] pt-6">
-              <p className="text-[9px] font-semibold uppercase tracking-[0.14em] text-[#98A2B3]">
+            <div className="mt-7 border-t border-divider pt-6">
+              <p className="m-mono text-ink-muted">
                 Descripción
               </p>
-              <p className="mt-2 whitespace-pre-line text-[12px] leading-5 text-[#718096]">
+              <p className="mt-2 whitespace-pre-line text-[12px] leading-5 text-ink-muted">
                 {quotation.descripcion_detallada}
               </p>
             </div>
           )}
 
           {quotation.notas && (
-            <div className="mt-6 border-t border-[#EEF1F4] pt-6">
-              <p className="text-[9px] font-semibold uppercase tracking-[0.14em] text-[#98A2B3]">
+            <div className="mt-6 border-t border-divider pt-6">
+              <p className="m-mono text-ink-muted">
                 Notas
               </p>
-              <p className="mt-2 whitespace-pre-line text-[12px] leading-5 text-[#718096]">
+              <p className="mt-2 whitespace-pre-line text-[12px] leading-5 text-ink-muted">
                 {quotation.notas}
               </p>
             </div>
@@ -2364,8 +2190,8 @@ responding: boolean;
         </section>
 
         <aside className="space-y-5">
-          <section className="border border-[#E3E8EE] bg-white p-5">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.15em] text-[#7C8797]">
+          <section className="border border-line-subtle bg-surface p-5">
+            <p className="m-mono text-ink-muted">
               Resumen económico
             </p>
 
@@ -2387,21 +2213,39 @@ responding: boolean;
                 />
               )}
 
-              <div className="border-t border-[#EEF1F4] pt-4">
+              <div className="border-t border-divider pt-4">
                 <div className="flex items-end justify-between gap-4">
-                  <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#98A2B3]">
+                  <span className="m-mono text-ink-muted">
                     A pagar
                   </span>
-                  <span className="text-[21px] font-semibold tracking-tight text-[#182A45]">
+                  <span className="text-[21px] font-semibold tracking-tight text-ink">
                     {formatCurrency(importeAPagar)}
                   </span>
                 </div>
               </div>
+
+              {quotation.hosting_tier && quotation.hosting_tier !== "not_applicable" && (
+                <div className="border-t border-divider pt-4">
+                  <p className="m-mono text-ink-muted">Servicio recurrente</p>
+                  <div className="mt-2 flex items-end justify-between gap-4">
+                    <span className="text-sm text-ink">{QUOTE_HOSTING_LABELS[quotation.hosting_tier] ?? quotation.hosting_tier}</span>
+                    <span className="text-sm font-semibold tabular-nums text-ink">
+                      {quotation.hosting_tier === "none" ? "—" : `${formatCurrency(quotation.hosting_monthly_price)}/mes`}
+                    </span>
+                  </div>
+                  {quotation.hosting_tier !== "none" && (
+                    <p className="mt-1.5 text-xs leading-5 text-ink-muted">
+                      IVA incluido. No forma parte del importe a pagar: se factura cada mes desde que el proyecto entra en servicio, una sola cuota por
+                      empresa. Si un plan de mantenimiento cubre el proyecto, no se cobra aparte.
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
           </section>
 
-          <section className="border border-[#E3E8EE] bg-white p-5">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.15em] text-[#7C8797]">
+          <section className="border border-line-subtle bg-surface p-5">
+            <p className="m-mono text-ink-muted">
               Información
             </p>
 
@@ -2419,7 +2263,7 @@ responding: boolean;
               <DetailInfo
                 label="Validez"
                 value={formatDate(quotation.fecha_validez)}
-                valueClass={expired ? "text-[#A56A00]" : undefined}
+                valueClass={expired ? "text-warning" : undefined}
               />
 
               {projectName && (
@@ -2439,13 +2283,13 @@ responding: boolean;
           </section>
 
           {expired && (
-            <div className="border border-[#F0DEB7] bg-[#FFF7E8] px-5 py-4">
+            <div className="border border-warning-line bg-warning-bg px-5 py-4">
               <div className="flex items-start gap-3">
                 <AlertCircle
-                  className="mt-0.5 h-4 w-4 shrink-0 text-[#A56A00]"
+                  className="mt-0.5 h-4 w-4 shrink-0 text-warning"
                   strokeWidth={1.7}
                 />
-                <p className="text-[11px] leading-5 text-[#8B640F]">
+                <p className="text-xs leading-5 text-warning">
                   La fecha de validez de este presupuesto ya ha expirado.
                 </p>
               </div>
@@ -2455,16 +2299,16 @@ responding: boolean;
       </div>
 
       {workflowStatus && (
-        <section className="border border-[#E3E8EE] bg-white p-5 sm:p-7">
+        <section className="border border-line-subtle bg-surface p-5 sm:p-7">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
             <div>
-              <p className="text-[10px] font-semibold uppercase tracking-[0.15em] text-[#7C8797]">
+              <p className="m-mono text-ink-muted">
                 Historial documental
               </p>
-              <h2 className="mt-1 text-[17px] font-semibold tracking-tight text-[#182A45]">
+              <h2 className="mt-1 text-[17px] font-semibold tracking-tight text-ink">
                 Versiones oficiales
               </h2>
-              <p className="mt-1.5 text-[11px] leading-5 text-[#718096]">
+              <p className="mt-1.5 text-xs leading-5 text-ink-muted">
                 Aquí se conservan los documentos publicados. Los borradores internos no se muestran en esta sección.
               </p>
             </div>
@@ -2474,7 +2318,7 @@ responding: boolean;
                 <button
                   type="button"
                   onClick={() => setShowChangeRequest((value) => !value)}
-                  className="inline-flex shrink-0 items-center gap-2 rounded-full border border-[#DCE2E9] bg-white px-4 py-2.5 text-[11px] font-semibold text-[#173B8F] transition-colors hover:border-[#173B8F] hover:bg-[#F3F6FC]"
+                  className="inline-flex shrink-0 items-center gap-2 rounded-full border border-line-subtle bg-surface px-4 py-2.5 text-xs font-semibold text-brand-ink transition-colors hover:border-brand hover:bg-surface-2"
                 >
                   Solicitar cambios
                   <ArrowRight className="h-3.5 w-3.5" />
@@ -2483,16 +2327,16 @@ responding: boolean;
           </div>
 
           {workflowWaitingForDocument && (
-            <div className="mt-5 border border-[#F0DEB7] bg-[#FFF7E8] px-4 py-3">
-              <p className="text-[11px] leading-5 text-[#8B640F]">
+            <div className="mt-5 border border-warning-line bg-warning-bg px-4 py-3">
+              <p className="text-xs leading-5 text-warning">
                 Se está preparando una nueva versión oficial. Mientras tanto, puedes consultar la última versión publicada, pero no responder ni solicitar cambios sobre ella.
               </p>
             </div>
           )}
 
           {showChangeRequest && (
-            <div className="mt-5 border border-[#DCE4F0] bg-[#F8FAFC] p-4 sm:p-5">
-              <label className="block text-[10px] font-semibold uppercase tracking-[0.13em] text-[#7C8797]">
+            <div className="mt-5 border border-line-subtle bg-surface-2 p-4 sm:p-5">
+              <label className="block m-mono text-ink-muted">
                 Describe los cambios solicitados
               </label>
               <textarea
@@ -2502,10 +2346,10 @@ responding: boolean;
                 rows={4}
                 disabled={submittingChangeRequest}
                 placeholder="Indica qué aspectos del presupuesto necesitas modificar..."
-                className="mt-3 w-full resize-y rounded-lg border border-[#DCE2E9] bg-white px-3.5 py-3 text-[12px] leading-5 text-[#344054] outline-none transition-colors placeholder:text-[#9AA4B2] focus:border-[#173B8F] focus:ring-1 focus:ring-[#173B8F] disabled:opacity-60"
+                className="mt-3 w-full resize-y rounded-lg border border-line-subtle bg-surface px-3.5 py-3 text-[12px] leading-5 text-ink outline-none transition-colors placeholder:text-ink-muted focus:border-brand focus:ring-1 focus:ring-brand disabled:opacity-60"
               />
               <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-                <span className="text-[10px] text-[#98A2B3]">
+                <span className="text-xs text-ink-muted">
                   {changeRequestText.length}/5000 caracteres
                 </span>
                 <div className="flex items-center gap-2">
@@ -2516,7 +2360,7 @@ responding: boolean;
                       setChangeRequestText("");
                     }}
                     disabled={submittingChangeRequest}
-                    className="rounded-full border border-[#DCE2E9] bg-white px-4 py-2 text-[11px] font-semibold text-[#667386] transition-colors hover:bg-[#F3F5F8] disabled:opacity-50"
+                    className="rounded-full border border-line-subtle bg-surface px-4 py-2 text-xs font-semibold text-ink-2 transition-colors hover:bg-surface-3 disabled:opacity-50"
                   >
                     Cancelar
                   </button>
@@ -2524,7 +2368,7 @@ responding: boolean;
                     type="button"
                     onClick={() => void submitChangeRequest()}
                     disabled={submittingChangeRequest || !changeRequestText.trim()}
-                    className="inline-flex items-center gap-2 rounded-full bg-[#173B8F] px-4 py-2 text-[11px] font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="inline-flex items-center gap-2 rounded-full bg-brand px-4 py-2 text-xs font-semibold text-on-brand transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {submittingChangeRequest && (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -2536,7 +2380,7 @@ responding: boolean;
             </div>
           )}
 
-          <div className="mt-5 divide-y divide-[#EEF1F4] border-y border-[#EEF1F4]">
+          <div className="mt-5 divide-y divide-divider border-y border-divider">
             {visibleVersions.length > 0 ? (
               visibleVersions.map((version) => {
                 const isCurrent = version.id === currentVisibleVersion?.id;
@@ -2547,21 +2391,21 @@ responding: boolean;
                   >
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-[12px] font-semibold text-[#26344A]">
+                        <span className="text-[12px] font-semibold text-ink">
                           {version.version_label}
                         </span>
                         {isCurrent && (
-                          <span className="rounded-full border border-[#CDE8D8] bg-[#ECF8F1] px-2 py-1 text-[9px] font-semibold text-[#247A49]">
+                          <span className="rounded-full border border-success-line bg-success-bg px-2 py-1 text-xs font-semibold text-success">
                             Última versión publicada
                           </span>
                         )}
                         {version.client_response && (
-                          <span className="rounded-full border border-[#E0E5EA] bg-[#F4F6F8] px-2 py-1 text-[9px] font-semibold text-[#667386]">
+                          <span className="rounded-full border border-line-subtle bg-surface-3 px-2 py-1 text-xs font-semibold text-ink-2">
                             {version.client_response}
                           </span>
                         )}
                       </div>
-                      <p className="mt-1 text-[10px] text-[#8792A2]">
+                      <p className="mt-1 text-xs text-ink-muted">
                         Publicada el {formatDate(version.published_at)}
                       </p>
                     </div>
@@ -2575,7 +2419,7 @@ responding: boolean;
           onClick={() => void onViewSignedDocument(document)}
           title="Consultar PDF firmado"
           aria-label="Consultar PDF firmado"
-          className="inline-flex h-9 items-center gap-2 rounded-full border border-[#CDE8D8] bg-[#ECF8F1] px-3 text-[10px] font-semibold text-[#247A49] transition-colors hover:bg-[#DDF3E6]"
+          className="inline-flex h-9 items-center gap-2 rounded-full border border-success-line bg-success-bg px-3 text-xs font-semibold text-success transition-colors hover:bg-success-line"
         >
           <FileText className="h-4 w-4" strokeWidth={1.7} />
           PDF firmado
@@ -2586,7 +2430,7 @@ responding: boolean;
           onClick={() => void onDownloadSignedDocument(document)}
           title="Descargar PDF firmado"
           aria-label="Descargar PDF firmado"
-          className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#CDE8D8] bg-white text-[#247A49] transition-colors hover:bg-[#ECF8F1]"
+          className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-success-line bg-surface text-success transition-colors hover:bg-success-bg"
         >
           <Download className="h-4 w-4" strokeWidth={1.7} />
         </button>
@@ -2598,7 +2442,7 @@ responding: boolean;
     onClick={() => void onViewVersionPdf(version)}
     title={`Consultar PDF original ${version.version_label}`}
     aria-label={`Consultar PDF original ${version.version_label}`}
-    className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#DCE2E9] bg-white text-[#667386] transition-colors hover:border-[#173B8F] hover:bg-[#F3F6FC] hover:text-[#173B8F]"
+    className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-line-subtle bg-surface text-ink-2 transition-colors hover:border-brand hover:bg-surface-2 hover:text-brand-ink"
   >
     <FileText className="h-4 w-4" strokeWidth={1.7} />
   </button>
@@ -2608,7 +2452,7 @@ responding: boolean;
     onClick={() => void onDownloadVersionPdf(version)}
     title={`Descargar PDF original ${version.version_label}`}
     aria-label={`Descargar PDF original ${version.version_label}`}
-    className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#DCE2E9] bg-white text-[#667386] transition-colors hover:border-[#173B8F] hover:bg-[#F3F6FC] hover:text-[#173B8F]"
+    className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-line-subtle bg-surface text-ink-2 transition-colors hover:border-brand hover:bg-surface-2 hover:text-brand-ink"
   >
     <Download className="h-4 w-4" strokeWidth={1.7} />
   </button>
@@ -2617,7 +2461,7 @@ responding: boolean;
                 );
               })
             ) : (
-              <p className="py-5 text-[11px] text-[#8792A2]">
+              <p className="py-5 text-xs text-ink-muted">
                 Todavía no hay versiones oficiales disponibles.
               </p>
             )}
@@ -2625,20 +2469,20 @@ responding: boolean;
 
           {changeRequests.length > 0 && (
             <div className="mt-6">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.13em] text-[#7C8797]">
+              <p className="m-mono text-ink-muted">
                 Solicitudes de cambios
               </p>
               <div className="mt-3 space-y-3">
                 {changeRequests.map((request) => (
                   <div
                     key={request.id}
-                    className="border border-[#E7EBF0] px-4 py-3"
+                    className="border border-line-subtle px-4 py-3"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-[10px] font-semibold text-[#445166]">
+                      <span className="text-xs font-semibold text-ink-2">
                         {formatDate(request.requested_at)}
                       </span>
-                      <span className="rounded-full border border-[#E0E5EA] bg-[#F4F6F8] px-2 py-1 text-[9px] font-semibold text-[#667386]">
+                      <span className="rounded-full border border-line-subtle bg-surface-3 px-2 py-1 text-xs font-semibold text-ink-2">
                         {request.request_status === "open"
                           ? "En revisión"
                           : request.request_status === "resolved"
@@ -2646,7 +2490,7 @@ responding: boolean;
                             : "Cancelada"}
                       </span>
                     </div>
-                    <p className="mt-2 whitespace-pre-line text-[11px] leading-5 text-[#718096]">
+                    <p className="mt-2 whitespace-pre-line text-xs leading-5 text-ink-muted">
                       {request.request_text}
                     </p>
                   </div>
@@ -2658,8 +2502,8 @@ responding: boolean;
       )}
 
       {displayStatus === "Pendiente" && canRespondToWorkflow && !isProjectOwner && (
-        <div className="border border-[#F0DEB7] bg-[#FFF7E8] px-5 py-4">
-          <p className="text-[11px] leading-5 text-[#8B640F]">
+        <div className="border border-warning-line bg-warning-bg px-5 py-4">
+          <p className="text-xs leading-5 text-warning">
             Solo el responsable del proyecto puede aceptar este presupuesto.
           </p>
         </div>
@@ -2680,24 +2524,24 @@ responding: boolean;
 )}
 
       {displayStatus === "Aceptado" && (
-        <section className="border border-[#CDE8D8] bg-[#ECF8F1] p-5 sm:p-7">
+        <section className="border border-success-line bg-success-bg p-5 sm:p-7">
           <div className="flex items-start gap-3">
             <Check
-              className="mt-0.5 h-5 w-5 shrink-0 text-[#247A49]"
+              className="mt-0.5 h-5 w-5 shrink-0 text-success"
               strokeWidth={1.8}
             />
 
             <div>
-              <p className="text-[13px] font-semibold text-[#247A49]">
+              <p className="text-[13px] font-semibold text-success">
                 Presupuesto aceptado
               </p>
-              <p className="mt-1 text-[11px] leading-5 text-[#4F6F5C]">
+              <p className="mt-1 text-xs leading-5 text-ink-2">
                 La aceptación se ha registrado mediante el flujo contractual
                 del presupuesto.
               </p>
 
               {acceptance && (
-                <p className="mt-2 text-[10px] font-medium text-[#5F7E6B]">
+                <p className="mt-2 text-xs font-medium text-ink-2">
                   Aceptado el {formatDate(acceptance.accepted_at)} · Versión{" "}
                   {acceptance.quotation_version}
                 </p>
@@ -2708,18 +2552,18 @@ responding: boolean;
       )}
 
       {displayStatus === "Rechazado" && (
-        <section className="border border-[#E3E8EE] bg-white p-5 sm:p-7">
+        <section className="border border-line-subtle bg-surface p-5 sm:p-7">
           <div className="flex items-start gap-3">
             <AlertCircle
-              className="mt-0.5 h-5 w-5 shrink-0 text-[#7B8594]"
+              className="mt-0.5 h-5 w-5 shrink-0 text-ink-muted"
               strokeWidth={1.7}
             />
 
             <div>
-              <p className="text-[13px] font-semibold text-[#536176]">
+              <p className="text-[13px] font-semibold text-ink-2">
                 Presupuesto rechazado
               </p>
-              <p className="mt-1 text-[11px] leading-5 text-[#7A8493]">
+              <p className="mt-1 text-xs leading-5 text-ink-muted">
                 Este presupuesto ya ha recibido una respuesta.
               </p>
             </div>
@@ -2729,6 +2573,13 @@ responding: boolean;
     </div>
   );
 }
+/*
+ * Hashes de las condiciones de contratación y del acuerdo de encargo que se
+ * han mostrado completos y aceptado en la tarjeta visible. Los comprueba
+ * record_contract_legal_acceptance (migración 230).
+ */
+const contractLegalHashes: Partial<Record<"contract_terms" | "data_processing_agreement", string>> = {};
+
 function QuotationAcceptanceCard({
   pdfOpened,
   acknowledged,
@@ -2752,6 +2603,8 @@ function QuotationAcceptanceCard({
 }) {
   const [showSignaturePanel, setShowSignaturePanel] = useState(false);
   const [hasSignature, setHasSignature] = useState(false);
+  const [contractAccepted, setContractAccepted] = useState(false);
+  const [dpaAccepted, setDpaAccepted] = useState(false);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const drawingRef = useRef(false);
@@ -2761,6 +2614,8 @@ function QuotationAcceptanceCard({
     hasPdf &&
     pdfOpened &&
     acknowledged &&
+    contractAccepted &&
+    dpaAccepted &&
     !responding;
 
   const getCanvasPoint = (
@@ -2863,9 +2718,9 @@ function QuotationAcceptanceCard({
   };
 
   return (
-    <section className="border border-[#DCE4F0] bg-white p-5 sm:p-7">
+    <section className="border border-line-subtle bg-surface p-5 sm:p-7">
       <div className="flex items-start gap-3">
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#F3F6FC] text-[#173B8F]">
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface-2 text-brand-ink">
           <ShieldCheck
             className="h-4 w-4"
             strokeWidth={1.7}
@@ -2873,29 +2728,29 @@ function QuotationAcceptanceCard({
         </div>
 
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-[0.15em] text-[#7C8797]">
+          <p className="m-mono text-ink-muted">
             Aceptación contractual
           </p>
 
-          <h2 className="mt-1 text-[17px] font-semibold tracking-tight text-[#182A45]">
+          <h2 className="mt-1 text-[17px] font-semibold tracking-tight text-ink">
             Aceptar presupuesto
           </h2>
 
-          <p className="mt-1.5 max-w-2xl text-[12px] leading-5 text-[#718096]">
+          <p className="mt-1.5 max-w-2xl text-[12px] leading-5 text-ink-muted">
             Consulta el PDF, confirma que lo has leído y firma el
             presupuesto para registrar tu aceptación.
           </p>
         </div>
       </div>
 
-      <div className="mt-5 border border-[#E4E9EF] bg-[#F8FAFC] p-4">
+      <div className="mt-5 border border-line-subtle bg-surface-2 p-4">
         <div className="flex items-start gap-3">
           <Info
-            className="mt-0.5 h-4 w-4 shrink-0 text-[#173B8F]"
+            className="mt-0.5 h-4 w-4 shrink-0 text-brand-ink"
             strokeWidth={1.7}
           />
 
-          <p className="text-[11px] leading-5 text-[#667386]">
+          <p className="text-xs leading-5 text-ink-2">
             La aceptación quedará vinculada a la versión oficial del
             presupuesto. La firma se incorporará a un PDF firmado
             independiente, conservando el documento original.
@@ -2909,10 +2764,10 @@ function QuotationAcceptanceCard({
           onClick={onOpenPdf}
           disabled={!hasPdf || responding}
           className={[
-            "inline-flex items-center gap-2 rounded-full border px-4 py-2.5 text-[11px] font-semibold transition-colors",
+            "inline-flex items-center gap-2 rounded-full border px-4 py-2.5 text-xs font-semibold transition-colors",
             hasPdf
-              ? "border-[#DCE2E9] bg-white text-[#173B8F] hover:border-[#173B8F] hover:bg-[#F3F6FC]"
-              : "cursor-not-allowed border-[#E4E9EF] bg-[#F8FAFC] text-[#98A2B3]",
+              ? "border-line-subtle bg-surface text-brand-ink hover:border-brand hover:bg-surface-2"
+              : "cursor-not-allowed border-line-subtle bg-surface-2 text-ink-muted",
           ].join(" ")}
         >
           <FileText
@@ -2928,7 +2783,7 @@ function QuotationAcceptanceCard({
         </button>
       </div>
 
-      <div className="mt-5 border-t border-[#EEF1F4] pt-5">
+      <div className="mt-5 border-t border-divider pt-5">
         <label
           className={[
             "flex items-start gap-3",
@@ -2951,15 +2806,15 @@ function QuotationAcceptanceCard({
                 clearSignature();
               }
             }}
-            className="mt-0.5 h-4 w-4 shrink-0 rounded border-[#C9D1DB] text-[#173B8F] accent-[#173B8F] disabled:cursor-not-allowed disabled:opacity-50"
+            className="mt-0.5 h-4 w-4 shrink-0 rounded border-line text-brand-ink accent-brand-ink disabled:cursor-not-allowed disabled:opacity-50"
           />
 
           <span
             className={[
-              "text-[11px] leading-5",
+              "text-xs leading-5",
               pdfOpened
-                ? "text-[#536176]"
-                : "text-[#A0A9B5]",
+                ? "text-ink-2"
+                : "text-ink-muted",
             ].join(" ")}
           >
             He leído y revisado el documento PDF correspondiente a
@@ -2969,16 +2824,46 @@ function QuotationAcceptanceCard({
           </span>
         </label>
 
+
         {!pdfOpened && hasPdf && (
-          <p className="mt-2 ml-7 text-[10px] text-[#98A2B3]">
+          <p className="mt-2 ml-7 text-xs text-ink-muted">
             Consulta primero el PDF para poder marcar esta casilla.
           </p>
         )}
 
         {pdfOpened && !acknowledged && isProjectOwner && (
-          <p className="mt-2 ml-7 text-[10px] text-[#A56A00]">
-            Marca la casilla para habilitar la aceptación del presupuesto.
+          <p className="mt-2 ml-7 text-xs text-warning">
+            Marca la casilla para continuar. Después acepta las condiciones de contratación y el acuerdo de encargo.
           </p>
+        )}
+
+        {isProjectOwner && (
+          <div className="mt-4 space-y-3">
+            <LegalDocumentConsent
+              type="contract_terms"
+              webUrl={LEGAL_LINKS.contract}
+              checked={contractAccepted}
+              disabled={responding}
+              label="Acepto las condiciones generales de contratación de proyectos, que forman parte del contrato."
+              onChange={(value, doc) => {
+                if (value && doc) contractLegalHashes.contract_terms = doc.content_hash;
+                else delete contractLegalHashes.contract_terms;
+                setContractAccepted(value);
+              }}
+            />
+            <LegalDocumentConsent
+              type="data_processing_agreement"
+              webUrl={LEGAL_LINKS.dpa}
+              checked={dpaAccepted}
+              disabled={responding}
+              label="En nombre de mi empresa, como responsable del tratamiento, acepto el acuerdo de encargo del tratamiento de datos con Modira."
+              onChange={(value, doc) => {
+                if (value && doc) contractLegalHashes.data_processing_agreement = doc.content_hash;
+                else delete contractLegalHashes.data_processing_agreement;
+                setDpaAccepted(value);
+              }}
+            />
+          </div>
         )}
       </div>
 
@@ -2988,7 +2873,7 @@ function QuotationAcceptanceCard({
             type="button"
             disabled={responding}
             onClick={onReject}
-            className="rounded-full border border-[#DCE2E9] bg-white px-5 py-2.5 text-[11px] font-semibold text-[#667386] transition-colors hover:border-[#C6CFDA] hover:bg-[#F7F9FB] disabled:cursor-not-allowed disabled:opacity-50"
+            className="rounded-full border border-line-subtle bg-surface px-5 py-2.5 text-xs font-semibold text-ink-2 transition-colors hover:border-line hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-50"
           >
             Rechazar
           </button>
@@ -2998,10 +2883,10 @@ function QuotationAcceptanceCard({
             disabled={!acceptanceReady}
             onClick={() => setShowSignaturePanel(true)}
             className={[
-              "inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-[11px] font-semibold text-white transition-opacity",
+              "inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-xs font-semibold transition-colors",
               acceptanceReady
-                ? "bg-[#173B8F] hover:opacity-90"
-                : "cursor-not-allowed bg-[#AEB8C7] opacity-70",
+                ? "bg-brand text-on-brand hover:bg-brand-hover"
+                : "cursor-not-allowed bg-surface-3 text-ink-muted",
             ].join(" ")}
           >
             Aceptar presupuesto
@@ -3011,18 +2896,18 @@ function QuotationAcceptanceCard({
       )}
 
       {showSignaturePanel && (
-        <div className="mt-6 border border-[#DCE4F0] bg-[#F8FAFC] p-4 sm:p-6">
+        <div className="mt-6 border border-line-subtle bg-surface-2 p-4 sm:p-6">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
             <div>
-              <p className="text-[10px] font-semibold uppercase tracking-[0.15em] text-[#7C8797]">
+              <p className="m-mono text-ink-muted">
                 Firma del cliente
               </p>
 
-              <h3 className="mt-1 text-[16px] font-semibold text-[#182A45]">
+              <h3 className="mt-1 text-[16px] font-semibold text-ink">
                 Firma dentro del recuadro
               </h3>
 
-              <p className="mt-1 text-[11px] leading-5 text-[#718096]">
+              <p className="mt-1 text-xs leading-5 text-ink-muted">
                 Dibuja tu firma con el ratón, el dedo o un lápiz táctil.
                 Si no te convence, puedes borrarla y repetirla.
               </p>
@@ -3032,13 +2917,15 @@ function QuotationAcceptanceCard({
               type="button"
               onClick={clearSignature}
               disabled={responding || !hasSignature}
-              className="w-fit rounded-full border border-[#DCE2E9] bg-white px-4 py-2 text-[10px] font-semibold text-[#667386] transition-colors hover:border-[#173B8F] hover:text-[#173B8F] disabled:cursor-not-allowed disabled:opacity-50"
+              className="w-fit rounded-full border border-line-subtle bg-surface px-4 py-2 text-xs font-semibold text-ink-2 transition-colors hover:border-brand hover:text-brand-ink disabled:cursor-not-allowed disabled:opacity-50"
             >
               Borrar firma
             </button>
           </div>
 
-          <div className="mt-4 overflow-hidden border border-[#DCE2E9] bg-white">
+          {/* Fondo blanco fijo en ambos temas: es el «papel» de la firma que se
+              incrusta en el PDF; el trazo oscuro debe verse siempre. */}
+          <div className="mt-4 overflow-hidden rounded-lg border border-line bg-white">
             <canvas
               ref={canvasRef}
               width={1000}
@@ -3054,7 +2941,7 @@ function QuotationAcceptanceCard({
             />
           </div>
 
-          <p className="mt-2 text-[10px] text-[#98A2B3]">
+          <p className="mt-2 text-xs text-ink-muted">
             La firma se incorporará al documento PDF de aceptación.
           </p>
 
@@ -3063,7 +2950,7 @@ function QuotationAcceptanceCard({
               type="button"
               onClick={cancelSignature}
               disabled={responding}
-              className="rounded-full border border-[#DCE2E9] bg-white px-5 py-2.5 text-[11px] font-semibold text-[#667386] transition-colors hover:bg-[#F3F5F8] disabled:cursor-not-allowed disabled:opacity-50"
+              className="rounded-full border border-line-subtle bg-surface px-5 py-2.5 text-xs font-semibold text-ink-2 transition-colors hover:bg-surface-3 disabled:cursor-not-allowed disabled:opacity-50"
             >
               Cancelar
             </button>
@@ -3072,7 +2959,7 @@ function QuotationAcceptanceCard({
               type="button"
               onClick={submitSignature}
               disabled={responding || !hasSignature}
-              className="inline-flex items-center gap-2 rounded-full bg-[#173B8F] px-5 py-2.5 text-[11px] font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex items-center gap-2 rounded-full bg-brand px-5 py-2.5 text-xs font-semibold text-on-brand transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {responding && (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -3094,9 +2981,9 @@ function EconomicRow({
   value: string;
 }) {
   return (
-    <div className="flex items-center justify-between gap-4 text-[11px]">
-      <span className="text-[#7A8493]">{label}</span>
-      <span className="font-medium text-[#445166]">{value}</span>
+    <div className="flex items-center justify-between gap-4 text-xs">
+      <span className="text-ink-muted">{label}</span>
+      <span className="font-medium text-ink-2">{value}</span>
     </div>
   );
 }
@@ -3112,12 +2999,12 @@ function DetailInfo({
 }) {
   return (
     <div>
-      <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-[#98A2B3]">
+      <p className="m-mono text-ink-muted">
         {label}
       </p>
       <p
         className={[
-          "mt-1 text-[11px] font-medium text-[#445166]",
+          "mt-1 text-xs font-medium text-ink-2",
           valueClass || "",
         ].join(" ")}
       >

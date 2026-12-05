@@ -79,7 +79,7 @@ export const stripeRouter = router({
   createCheckoutSession: protectedProcedure
     .input(
       z.object({
-        priceId: z.string(),
+        priceId: z.string().regex(/^price_[A-Za-z0-9]{1,255}$/),
         successUrl: z.string().url(),
         cancelUrl: z.string().url(),
       })
@@ -90,14 +90,32 @@ export const stripeRouter = router({
         throw new TRPCError({ code: "BAD_REQUEST", message: "URL de redirección no permitida" });
       }
 
-      // Get price details
+      // AUDITORÍA C-07: solo se admiten precios del catálogo publicado
+      // (stripe_prices.active = true cuyo stripe_products también está
+      // activo, el mismo criterio que getProducts). Un priceId que no
+      // esté en ese catálogo se rechaza aunque exista en Stripe.
+      // Endpoint legado: ningún componente del portal lo invoca; el cobro
+      // real va por las Edge Functions create-checkout-session y
+      // maintenance-stripe.
       const { data: priceDetails, error: priceError } = await ctx.supabase
         .from("stripe_prices")
-        .select("*")
+        .select("stripe_price_id, stripe_product_id, interval, active")
         .eq("stripe_price_id", input.priceId)
-        .single();
+        .eq("active", true)
+        .maybeSingle();
 
       if (priceError || !priceDetails) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "Price not found" });
+      }
+
+      const { data: productDetails, error: productError } = await ctx.supabase
+        .from("stripe_products")
+        .select("stripe_product_id")
+        .eq("stripe_product_id", priceDetails.stripe_product_id)
+        .eq("active", true)
+        .maybeSingle();
+
+      if (productError || !productDetails) {
         throw new TRPCError({ code: "NOT_FOUND", message: "Price not found" });
       }
 
@@ -115,6 +133,7 @@ export const stripeRouter = router({
           mode: price.interval ? "subscription" : "payment",
           success_url: input.successUrl,
           cancel_url: input.cancelUrl,
+          client_reference_id: ctx.user.id,
           // Note: In Supabase, email is in auth.users, not profiles. 
           // We might need to fetch it or pass it from frontend.
           metadata: {
@@ -273,17 +292,16 @@ export const stripeRouter = router({
           cancel_at_period_end: true,
         });
 
-        // Update database
-        await ctx.supabase
-          .from("user_subscriptions")
-          .update({ 
-            status: canceled.status, 
-            canceled_at: new Date().toISOString(),
-            updated_at: new Date().toISOString()
-          })
-          .eq("stripe_subscription_id", input.subscriptionId);
-
-        return { success: true };
+        // AUDITORÍA C-08: authenticated solo tiene SELECT sobre
+        // user_subscriptions; el UPDATE con la sesión del usuario fallaba
+        // y el error se descartaba. No se escribe en la BD desde aquí.
+        // La sincronización debe hacerla un proceso con service_role
+        // (hoy ningún webhook mantiene user_subscriptions; tabla vacía).
+        return {
+          success: true,
+          status: canceled.status,
+          cancelAtPeriodEnd: canceled.cancel_at_period_end,
+        };
       } catch (error) {
         console.error("Stripe cancel error:", error);
         throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Failed to cancel subscription" });

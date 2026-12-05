@@ -1,3 +1,4 @@
+import { StatGrid } from "@/components/modira/PageKit";
 import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "wouter";
 import { useAuth } from "@/contexts/AuthContext";
@@ -79,134 +80,21 @@ function formatDateTime(value: string | null | undefined) {
   }).format(date);
 }
 
-const ClientAreaSidebar = ({
-  isOpen,
-  onToggle,
-  location,
-  onNavigate,
-  onLogout,
-}: {
+/*
+ * La navegación del área de cliente vive ahora en el armazón compartido
+ * (components/ClientShell.tsx, montado por ClientRoute) como barra
+ * superior. Este componente se mantiene como no-op para no alterar el
+ * resto de la página; los destinos (incluidos #perfil y #ayuda) siguen
+ * disponibles desde la barra superior y el menú de cuenta.
+ */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+const ClientAreaSidebar = (_props: {
   isOpen: boolean;
   onToggle: () => void;
   location: string;
   onNavigate: (path: string) => void;
   onLogout: () => void;
-}) => {
-  const navigationItems = [
-    { label: "Inicio", path: "/area-cliente", icon: Home },
-    { label: "Mi perfil", path: "#perfil", icon: UserRound },
-    { label: "Mis proyectos", path: "/area-cliente/proyectos", icon: BriefcaseBusiness },
-    { label: "Mantenimiento", path: "/area-cliente/mantenimiento", icon: Wrench },
-    { label: "Presupuestos", path: "/area-cliente/presupuestos", icon: FileText },
-    { label: "Facturación", path: "/area-cliente/facturacion", icon: Receipt },
-    { label: "Documentos", path: "/area-cliente/documentos", icon: FileText },
-    { label: "Soporte técnico", path: "/area-cliente/soporte", icon: Wrench },
-    { label: "Ayuda", path: "#ayuda", icon: CircleHelp },
-  ];
-
-  const isActive = (path: string) => {
-    if (path.startsWith("#")) return false;
-    if (path === "/area-cliente") return location === "/area-cliente";
-    return location.startsWith(path);
-  };
-
-  return (
-    <>
-      {isOpen && (
-        <button
-          type="button"
-          aria-label="Cerrar menú"
-          onClick={onToggle}
-          className="fixed inset-0 z-40 bg-[#102A66]/5 lg:hidden"
-        />
-      )}
-
-      <aside
-        className={[
-          "fixed left-0 top-0 z-50 flex h-screen flex-col border-r border-[#E3E8EE] bg-white transition-[width] duration-200 ease-out",
-          isOpen ? "w-[236px]" : "w-[62px]",
-        ].join(" ")}
-      >
-        <div className="flex h-[72px] shrink-0 items-center border-b border-[#E8ECF2] px-3">
-          {isOpen ? (
-            <>
-              <div className="flex min-w-0 flex-1 items-center px-2">
-                <span className="modira-font text-lg tracking-wide text-[#26344A]">
-                  MODIRA
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={onToggle}
-                aria-label="Cerrar menú"
-                title="Cerrar menú"
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[#718096] transition-colors hover:bg-[#F2F5F9] hover:text-[#173B8F]"
-              >
-                <X className="h-4 w-4" strokeWidth={1.8} />
-              </button>
-            </>
-          ) : (
-            <button
-              type="button"
-              onClick={onToggle}
-              aria-label="Abrir menú"
-              title="Abrir menú"
-              className="flex h-8 w-full items-center justify-center rounded-md text-[#718096] transition-colors hover:bg-[#F2F5F9] hover:text-[#173B8F]"
-            >
-              <Menu className="h-5 w-5" strokeWidth={1.8} />
-            </button>
-          )}
-        </div>
-
-        <nav className="flex-1 overflow-y-auto px-2 py-4">
-          <div className="space-y-1">
-            {navigationItems.map((item) => {
-              const Icon = item.icon;
-              const active = isActive(item.path);
-              return (
-                <button
-                  key={item.label}
-                  type="button"
-                  onClick={() => onNavigate(item.path)}
-                  title={!isOpen ? item.label : undefined}
-                  className={[
-                    "group flex w-full items-center rounded-md text-left transition-colors duration-150",
-                    isOpen ? "gap-3 px-3 py-2.5" : "justify-center px-2 py-2.5",
-                    active
-                      ? "bg-[#173B8F] text-white"
-                      : "text-[#647187] hover:bg-[#F3F5F8] hover:text-[#173B8F]",
-                  ].join(" ")}
-                >
-                  <Icon className="h-[17px] w-[17px] shrink-0" strokeWidth={1.75} />
-                  {isOpen && (
-                    <span className="truncate text-[12px] font-medium">
-                      {item.label}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </nav>
-
-        <div className="shrink-0 border-t border-[#E8ECF2] p-2">
-          <button
-            type="button"
-            onClick={onLogout}
-            title={!isOpen ? "Cerrar sesión" : undefined}
-            className={[
-              "flex w-full items-center rounded-md text-[#718096] transition-colors duration-150 hover:bg-[#F3F5F8] hover:text-[#173B8F]",
-              isOpen ? "gap-3 px-3 py-2.5" : "justify-center px-2 py-2.5",
-            ].join(" ")}
-          >
-            <LogOut className="h-[17px] w-[17px] shrink-0" strokeWidth={1.75} />
-            {isOpen && <span className="text-[12px] font-medium">Cerrar sesión</span>}
-          </button>
-        </div>
-      </aside>
-    </>
-  );
-};
+}) => null;
 
 export default function Support() {
   const { user, loading: authLoading, signOut } = useAuth();
@@ -223,7 +111,6 @@ export default function Support() {
   const [newTicket, setNewTicket] = useState({
     titulo: "",
     descripcion: "",
-    prioridad: "normal" as TicketPriority,
   });
 
   const fetchTickets = async () => {
@@ -272,6 +159,16 @@ export default function Support() {
       return;
     }
 
+    if (titulo.length < 3) {
+      toast.error("El asunto debe tener al menos 3 caracteres.");
+      return;
+    }
+
+    if (descripcion.length < 10) {
+      toast.error("Describe la solicitud con al menos 10 caracteres para que podamos ayudarte.");
+      return;
+    }
+
     if (titulo.length > 200) {
       toast.error("El asunto no puede superar los 200 caracteres.");
       return;
@@ -285,27 +182,17 @@ export default function Support() {
     try {
       setSubmitting(true);
 
-      const { data: profile, error: profileError } = await supabase
-        .from("profiles")
-        .select("company_id")
-        .eq("id", user.id)
-        .maybeSingle();
-
-      if (profileError) throw profileError;
-
-      const { error: insertError } = await supabase.from("support_tickets").insert({
-        user_id: user.id,
-        company_id: profile?.company_id ?? null,
-        titulo,
-        descripcion,
-        prioridad: newTicket.prioridad,
-        estado: "abierto",
+      // La BD fija usuario, empresa, prioridad (normal), estado y categoría.
+      // La prioridad la decide el equipo de soporte al revisar la solicitud.
+      const { error: createError } = await supabase.rpc("create_support_ticket", {
+        p_titulo: titulo,
+        p_descripcion: descripcion,
       });
 
-      if (insertError) throw insertError;
+      if (createError) throw createError;
 
       toast.success("Solicitud enviada correctamente.");
-      setNewTicket({ titulo: "", descripcion: "", prioridad: "normal" });
+      setNewTicket({ titulo: "", descripcion: "" });
       setIsCreateOpen(false);
       await fetchTickets();
     } catch (err: any) {
@@ -343,14 +230,14 @@ export default function Support() {
 
   if (authLoading || !user) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#FBFCFE]">
-        <Loader2 className="h-7 w-7 animate-spin text-[#173B8F]" />
+      <div className="flex min-h-screen items-center justify-center bg-canvas">
+        <Loader2 className="h-7 w-7 animate-spin text-brand-ink" />
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-[#FBFCFE] text-[#26344A]">
+    <div className="min-h-screen bg-canvas text-ink">
       <ClientAreaSidebar
         isOpen={sidebarOpen}
         onToggle={() => setSidebarOpen((value) => !value)}
@@ -359,25 +246,25 @@ export default function Support() {
         onLogout={handleLogout}
       />
 
-      <main
+      <div
         className={[
-          sidebarOpen ? "ml-[62px] lg:ml-[236px]" : "ml-[62px]",
+          "",
           "[scrollbar-gutter:stable]",
         ].join(" ")}
       >
-        <ClientFloatingActions />
+        {/* Calendario y notificaciones: ahora en la barra superior (ClientShell) */}
 
-        <div className="mx-auto max-w-[1380px] px-5 pb-20 pt-10 sm:px-8 lg:px-12">
-          <section className="mb-8 border-b border-[#E6EAF0] pb-8">
+        <div className="m-page mx-auto w-full max-w-[1320px] px-4 pb-10 pt-6 sm:px-6 sm:pt-8 lg:px-10 lg:pb-16 lg:pt-10">
+          <section className="mb-6 sm:mb-8">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
               <div>
-                <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#7C8797]">
+                <p className="mb-1 m-mono text-ink-muted">
                   Área de Cliente
                 </p>
-                <h1 className="text-2xl font-semibold tracking-tight text-[#182A45] sm:text-3xl">
+                <h1 className="m-page-title">
                   Soporte técnico
                 </h1>
-                <p className="mt-1.5 max-w-2xl text-sm text-[#718096]">
+                <p className="mt-1.5 max-w-2xl text-sm text-ink-muted">
                   Gestiona tus solicitudes de soporte y consulta el estado de cada incidencia.
                 </p>
               </div>
@@ -385,7 +272,7 @@ export default function Support() {
               <button
                 type="button"
                 onClick={() => setIsCreateOpen(true)}
-                className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg bg-[#173B8F] px-4 text-[12px] font-semibold text-white shadow-[0_5px_16px_rgba(23,59,143,0.14)] transition hover:bg-[#102A66]"
+                className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg bg-brand px-4 text-[12px] font-semibold text-on-brand shadow-none transition hover:bg-brand-hover"
               >
                 <Plus className="h-4 w-4" />
                 Nueva solicitud
@@ -396,85 +283,36 @@ export default function Support() {
           {/* ----------------------------------------------------------
               RESUMEN — misma estructura visual que Projects.
           ---------------------------------------------------------- */}
-          <section className="mb-10 grid grid-cols-2 divide-x divide-y divide-[#E5E9EF] border-y border-[#E5E9EF] bg-white/40 lg:grid-cols-4 lg:divide-y-0">
-            {[
+          <StatGrid
+            className="mb-10"
+            items={[
               {
                 label: "Total de solicitudes",
                 value: counts.total,
                 detail: counts.total === 1 ? "Solicitud registrada" : "Solicitudes registradas",
                 icon: MessageSquare,
-                active: counts.total > 0,
               },
               {
                 label: "Solicitudes abiertas",
                 value: counts.abierto,
                 detail: "Pendientes de atención",
                 icon: Clock3,
-                active: counts.abierto > 0,
               },
               {
                 label: "En progreso",
+                lead: true,
                 value: counts.en_progreso,
                 detail: "Siendo atendidas",
                 icon: AlertCircle,
-                active: counts.en_progreso > 0,
               },
               {
                 label: "Solicitudes cerradas",
                 value: counts.cerrado,
                 detail: "Finalizadas",
                 icon: Check,
-                active: counts.cerrado > 0,
               },
-            ].map((item) => {
-              const Icon = item.icon;
-              return (
-                <div
-                  key={item.label}
-                  className={[
-                    "min-h-[116px] px-5 py-5 sm:px-7",
-                    item.active ? "bg-[#173B8F] text-white" : "bg-white/50 text-[#1E2D43]",
-                  ].join(" ")}
-                >
-                  <div className="flex h-full items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p
-                        className={[
-                          "text-[10px] font-semibold uppercase tracking-[0.13em]",
-                          item.active ? "text-white/75" : "text-[#8A95A4]",
-                        ].join(" ")}
-                      >
-                        {item.label}
-                      </p>
-                      <p
-                        className={[
-                          "mt-2 text-2xl font-semibold tracking-tight",
-                          item.active ? "text-white" : "text-[#1E2D43]",
-                        ].join(" ")}
-                      >
-                        {item.value}
-                      </p>
-                      <p
-                        className={[
-                          "mt-0.5 truncate text-xs",
-                          item.active ? "text-white/80" : "text-[#8A95A4]",
-                        ].join(" ")}
-                      >
-                        {item.detail}
-                      </p>
-                    </div>
-                    <Icon
-                      className={[
-                        "mt-0.5 h-4 w-4 shrink-0",
-                        item.active ? "text-white/80" : "text-[#A1AAB7]",
-                      ].join(" ")}
-                      strokeWidth={1.7}
-                    />
-                  </div>
-                </div>
-              );
-            })}
-          </section>
+            ]}
+          />
 
           {/* ----------------------------------------------------------
               SOLICITUDES — misma composición que la cartera de Projects.
@@ -482,34 +320,34 @@ export default function Support() {
           <section>
             <div className="mb-5 flex items-end justify-between gap-4">
               <div className="min-w-0">
-                <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#7C8797]">
+                <p className="mb-1 m-mono text-ink-muted">
                   Soporte
                 </p>
-                <h2 className="text-xl font-semibold tracking-tight text-[#182A45] sm:text-2xl">
+                <h2 className="m-h2 text-ink sm:text-[22px]">
                   Todas tus solicitudes
                 </h2>
               </div>
-              <span className="shrink-0 text-[11px] text-[#8A95A5]">
+              <span className="shrink-0 text-xs text-ink-muted">
                 {filteredTickets.length} de {tickets.length}
               </span>
             </div>
 
-            <div className="mb-8 border border-[#E3E8EE] bg-white p-4 sm:p-5">
-              <div className="flex h-11 items-center gap-3 rounded-lg border border-[#E3E8EE] bg-[#F8FAFC] px-3.5 transition-all focus-within:border-[#173B8F] focus-within:ring-1 focus-within:ring-[#173B8F]">
+            <div className="mb-8 border border-line-subtle bg-surface p-4 sm:p-5">
+              <div className="flex h-11 items-center gap-3 rounded-lg border border-line-subtle bg-surface-2 px-3.5 transition-all focus-within:border-brand focus-within:ring-1 focus-within:ring-brand">
                 <Search
-                  className="h-4 w-4 shrink-0 text-[#8F9AAA]"
+                  className="h-4 w-4 shrink-0 text-ink-muted"
                   strokeWidth={1.7}
                 />
                 <input
                   value={searchTerm}
                   onChange={(event) => setSearchTerm(event.target.value)}
                   placeholder="Buscar solicitud por asunto o descripción..."
-                  className="h-full min-w-0 flex-1 border-0 bg-transparent p-0 text-[13px] text-[#344054] shadow-none outline-none placeholder:text-[#9AA4B2] focus:border-0 focus:outline-none focus:ring-0"
+                  className="h-full min-w-0 flex-1 border-0 bg-transparent p-0 text-[13px] text-ink shadow-none outline-none placeholder:text-ink-muted focus:border-0 focus:outline-none focus:ring-0"
                 />
               </div>
 
               <div className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-2.5">
-                <span className="mr-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#8A95A5]">
+                <span className="mr-1 m-mono text-ink-muted">
                   Estado
                 </span>
                 {(
@@ -528,9 +366,7 @@ export default function Support() {
                       onClick={() => setActiveFilter(value)}
                       className={[
                         "rounded-full border px-[18px] py-2 text-[12px] font-medium transition-all",
-                        active
-                          ? "border-[#173B8F] bg-[#173B8F] text-white"
-                          : "border-[#DCE2E9] bg-white text-[#667386] hover:border-[#C6CFDA] hover:bg-[#F7F9FB] hover:text-[#173B8F]",
+                        "border-line-subtle bg-surface text-ink-2 hover:border-line hover:bg-surface-2 hover:text-brand-ink",
                       ].join(" ")}
                     >
                       {label}
@@ -541,23 +377,23 @@ export default function Support() {
             </div>
 
             {error && (
-              <div className="mb-5 border border-red-200 bg-red-50 px-4 py-3 text-[12px] text-red-700">
+              <div className="mb-5 border border-danger-line bg-danger-bg px-4 py-3 text-[12px] text-danger">
                 {error}
               </div>
             )}
 
             {loading ? (
-              <div className="border-y border-[#E7EBF0] py-14 text-center">
-                <Loader2 className="mx-auto mb-3 h-7 w-7 animate-spin text-[#173B8F]" />
-                <p className="text-[12px] text-[#718096]">Cargando solicitudes...</p>
+              <div className="rounded-2xl border border-dashed border-line px-6 py-14 text-center">
+                <Loader2 className="mx-auto mb-3 h-7 w-7 animate-spin text-brand-ink" />
+                <p className="text-[12px] text-ink-muted">Cargando solicitudes...</p>
               </div>
             ) : filteredTickets.length === 0 ? (
-              <div className="border-y border-[#E7EBF0] py-12 text-center">
-                <MessageSquare className="mx-auto mb-4 h-7 w-7 text-[#AAB3BF]" strokeWidth={1.6} />
-                <p className="text-[14px] font-semibold text-[#344054]">
+              <div className="rounded-2xl border border-dashed border-line px-6 py-12 text-center">
+                <MessageSquare className="mx-auto mb-4 h-7 w-7 text-ink-muted" strokeWidth={1.6} />
+                <p className="text-[14px] font-semibold text-ink">
                   {tickets.length ? "No hay solicitudes que coincidan" : "Todavía no tienes solicitudes"}
                 </p>
-                <p className="mx-auto mt-2 max-w-md text-[12px] leading-5 text-[#8792A2]">
+                <p className="mx-auto mt-2 max-w-md text-[12px] leading-5 text-ink-muted">
                   {tickets.length
                     ? "Prueba con otro término de búsqueda o estado."
                     : "Puedes crear una nueva solicitud para que el equipo de Modira pueda revisarla."}
@@ -566,7 +402,7 @@ export default function Support() {
                   <button
                     type="button"
                     onClick={() => setIsCreateOpen(true)}
-                    className="mt-5 inline-flex items-center gap-2 rounded-lg bg-[#173B8F] px-4 py-2.5 text-[11px] font-semibold text-white hover:bg-[#102A66]"
+                    className="mt-5 inline-flex items-center gap-2 rounded-lg bg-brand px-4 py-2.5 text-xs font-semibold text-on-brand hover:bg-brand-hover"
                   >
                     <Plus className="h-3.5 w-3.5" />
                     Crear solicitud
@@ -578,15 +414,15 @@ export default function Support() {
                 {filteredTickets.map((ticket) => {
                   const statusDot =
                     ticket.estado === "abierto"
-                      ? "bg-[#F59E0B]"
+                      ? "bg-warning-fill"
                       : ticket.estado === "en_progreso"
-                        ? "bg-[#173B8F]"
-                        : "bg-[#247A49]";
+                        ? "bg-brand"
+                        : "bg-success-fill";
 
                   return (
                     <article
                       key={ticket.id}
-                      className="group relative overflow-hidden rounded-[20px] border border-[#E1E7EE] bg-white transition-all duration-200 hover:-translate-y-[1px] hover:border-[#CDD6E0] hover:shadow-[0_14px_34px_rgba(24,42,69,0.07)]"
+                      className="group relative overflow-hidden rounded-2xl border border-line-subtle bg-surface transition-all duration-200 hover:-translate-y-[1px] hover:border-line hover:shadow-sm"
                     >
                       <div className="relative px-5 py-5 sm:px-7 sm:py-6">
                         <div className="flex items-start gap-6">
@@ -596,22 +432,32 @@ export default function Support() {
                                 className={`inline-flex h-2 w-2 shrink-0 rounded-full ${statusDot}`}
                                 aria-hidden="true"
                               />
-                              <h3 className="min-w-0 text-[17px] font-semibold leading-tight tracking-[-0.015em] text-[#1F3048] sm:text-[18px]">
+                              <h3 className="min-w-0 text-[17px] font-semibold leading-tight tracking-[-0.015em] text-ink sm:text-[18px]">
                                 {ticket.titulo}
                               </h3>
-                              <span className="inline-flex items-center rounded-full border border-[#DCE2E9] bg-[#F8FAFC] px-2.5 py-1 text-[9px] font-semibold uppercase tracking-[0.08em] text-[#667386]">
-                                {STATUS_LABELS[ticket.estado]}
+                              <span
+                                className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium ${
+                                  ticket.estado === "abierto"
+                                    ? "bg-warning-bg text-warning"
+                                    : ticket.estado === "en_progreso"
+                                      ? "bg-brand-soft text-brand-ink"
+                                      : "bg-success-bg text-success"
+                                }`}
+                              >
+                                {STATUS_LABELS[ticket.estado] ?? ticket.estado}
                               </span>
-                              <span className="inline-flex items-center rounded-full border border-[#DCE2E9] bg-[#F8FAFC] px-2.5 py-1 text-[9px] font-semibold uppercase tracking-[0.08em] text-[#667386]">
-                                {PRIORITY_LABELS[ticket.prioridad]}
-                              </span>
+                              {ticket.prioridad ? (
+                                <span className="inline-flex items-center rounded-full border border-line-subtle bg-surface-2 px-2.5 py-1 text-xs font-medium text-ink-2">
+                                  Prioridad {(PRIORITY_LABELS[ticket.prioridad] ?? ticket.prioridad).toLowerCase()}
+                                </span>
+                              ) : null}
                             </div>
 
-                            <p className="mt-2 line-clamp-2 max-w-3xl text-[12px] leading-5 text-[#788495]">
+                            <p className="mt-2 line-clamp-2 max-w-3xl text-[12px] leading-5 text-ink-muted">
                               {ticket.descripcion}
                             </p>
 
-                            <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-[10px] text-[#98A2B3]">
+                            <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-ink-muted">
                               <span className="inline-flex items-center gap-1.5">
                                 <Clock3 className="h-3.5 w-3.5" />
                                 Creado el {formatDate(ticket.created_at)}
@@ -627,7 +473,7 @@ export default function Support() {
                             type="button"
                             onClick={() => setSelectedTicket(ticket)}
                             aria-label={`Ver solicitud ${ticket.titulo}`}
-                            className="flex h-9 w-9 shrink-0 items-center justify-center self-end rounded-full border border-[#DCE2E9] bg-white text-[#173B8F] transition hover:border-[#C8D2DE] hover:bg-[#F4F7FB] lg:self-center"
+                            className="flex h-9 w-9 shrink-0 items-center justify-center self-end rounded-full border border-line-subtle bg-surface text-brand-ink transition hover:border-line hover:bg-surface-2 lg:self-center"
                           >
                             <ArrowRight className="h-4 w-4" />
                           </button>
@@ -640,23 +486,23 @@ export default function Support() {
             )}
           </section>
         </div>
-      </main>
+      </div>
 
       {isCreateOpen && (
-        <div className="fixed inset-0 z-[80] flex items-center justify-center overflow-y-auto bg-[#102A66]/20 px-4 py-4 backdrop-blur-[2px] sm:py-6">
-          <div className="flex max-h-[calc(100dvh-2rem)] w-full max-w-[560px] flex-col overflow-hidden border border-[#E1E7EE] bg-white shadow-[0_20px_70px_rgba(24,42,69,0.16)] sm:max-h-[calc(100dvh-3rem)]">
-            <div className="flex shrink-0 items-start justify-between border-b border-[#E8ECF1] px-6 py-5">
+        <div className="fixed inset-0 z-[80] flex items-center justify-center overflow-y-auto bg-brand-hover/20 px-4 py-4 backdrop-blur-[2px] sm:py-6">
+          <div className="flex max-h-[calc(100dvh-2rem)] w-full max-w-[560px] flex-col overflow-hidden border border-line-subtle bg-surface shadow-none sm:max-h-[calc(100dvh-3rem)]">
+            <div className="flex shrink-0 items-start justify-between border-b border-line-subtle px-6 py-5">
               <div>
-                <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#7C8797]">Soporte</p>
-                <h2 className="mt-1 text-lg font-semibold tracking-tight text-[#182A45]">Nueva solicitud</h2>
-                <p className="mt-1 text-[12px] leading-5 text-[#788495]">
+                <p className="m-mono text-ink-muted">Soporte</p>
+                <h2 className="mt-1 text-lg font-semibold tracking-tight text-ink">Nueva solicitud</h2>
+                <p className="mt-1 text-[12px] leading-5 text-ink-muted">
                   Describe el problema para que el equipo pueda revisarlo.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setIsCreateOpen(false)}
-                className="flex h-8 w-8 items-center justify-center rounded-full text-[#7C8797] hover:bg-[#F4F6F8] hover:text-[#26344A]"
+                className="flex h-8 w-8 items-center justify-center rounded-full text-ink-muted hover:bg-surface-3 hover:text-ink"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -664,7 +510,7 @@ export default function Support() {
 
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 py-6">
               <div className="space-y-5">
-                <label htmlFor="support-title" className="text-[11px] font-semibold text-[#344054]">
+                <label htmlFor="support-title" className="text-xs font-semibold text-ink">
                   Asunto
                 </label>
                 <input
@@ -673,35 +519,14 @@ export default function Support() {
                   value={newTicket.titulo}
                   onChange={(event) => setNewTicket((current) => ({ ...current, titulo: event.target.value }))}
                   placeholder="Ej. Problema con una factura"
-                  className="mt-2 h-10 w-full rounded-lg border border-[#D7DEE7] bg-white px-3 text-[12px] text-[#26344A] outline-none transition focus:border-[#173B8F] focus:ring-2 focus:ring-[#173B8F]/10"
+                  className="mt-2 h-10 w-full rounded-lg border border-line bg-surface px-3 text-[12px] text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/10"
                 />
-                <p className="mt-1 text-right text-[9px] text-[#A0A8B4]">{newTicket.titulo.length}/200</p>
+                <p className="mt-1 text-right text-xs text-ink-muted">{newTicket.titulo.length}/200</p>
               </div>
 
-              <div>
-                <label htmlFor="support-priority" className="text-[11px] font-semibold text-[#344054]">
-                  Prioridad
-                </label>
-                <select
-                  id="support-priority"
-                  value={newTicket.prioridad}
-                  onChange={(event) =>
-                    setNewTicket((current) => ({
-                      ...current,
-                      prioridad: event.target.value as TicketPriority,
-                    }))
-                  }
-                  className="mt-2 h-10 w-full rounded-lg border border-[#D7DEE7] bg-white px-3 text-[12px] text-[#26344A] outline-none focus:border-[#173B8F] focus:ring-2 focus:ring-[#173B8F]/10"
-                >
-                  <option value="baja">Baja</option>
-                  <option value="normal">Normal</option>
-                  <option value="alta">Alta</option>
-                  <option value="urgente">Urgente</option>
-                </select>
-              </div>
 
               <div>
-                <label htmlFor="support-description" className="text-[11px] font-semibold text-[#344054]">
+                <label htmlFor="support-description" className="text-xs font-semibold text-ink">
                   Descripción
                 </label>
                 <textarea
@@ -711,17 +536,17 @@ export default function Support() {
                   value={newTicket.descripcion}
                   onChange={(event) => setNewTicket((current) => ({ ...current, descripcion: event.target.value }))}
                   placeholder="Explica qué ocurre, desde cuándo sucede y cualquier detalle que pueda ayudarnos..."
-                  className="mt-2 w-full resize-none rounded-lg border border-[#D7DEE7] bg-white px-3 py-3 text-[12px] leading-5 text-[#26344A] outline-none transition focus:border-[#173B8F] focus:ring-2 focus:ring-[#173B8F]/10"
+                  className="mt-2 w-full resize-none rounded-lg border border-line bg-surface px-3 py-3 text-[12px] leading-5 text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/10"
                 />
-                <p className="mt-1 text-right text-[9px] text-[#A0A8B4]">{newTicket.descripcion.length}/5.000</p>
+                <p className="mt-1 text-right text-xs text-ink-muted">{newTicket.descripcion.length}/5.000</p>
               </div>
             </div>
 
-            <div className="flex shrink-0 justify-end gap-2 border-t border-[#E8ECF1] px-6 py-4">
+            <div className="flex shrink-0 justify-end gap-2 border-t border-line-subtle px-6 py-4">
               <button
                 type="button"
                 onClick={() => setIsCreateOpen(false)}
-                className="rounded-lg border border-[#D7DEE7] bg-white px-4 py-2.5 text-[11px] font-semibold text-[#697587] hover:bg-[#F8FAFC]"
+                className="rounded-lg border border-line bg-surface px-4 py-2.5 text-xs font-semibold text-ink-2 hover:bg-surface-2"
               >
                 Cancelar
               </button>
@@ -729,7 +554,7 @@ export default function Support() {
                 type="button"
                 disabled={submitting}
                 onClick={handleCreateTicket}
-                className="inline-flex items-center gap-2 rounded-lg bg-[#173B8F] px-4 py-2.5 text-[11px] font-semibold text-white hover:bg-[#102A66] disabled:cursor-not-allowed disabled:opacity-60"
+                className="inline-flex items-center gap-2 rounded-lg bg-brand px-4 py-2.5 text-xs font-semibold text-on-brand hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {submitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 Enviar solicitud
@@ -740,17 +565,17 @@ export default function Support() {
       )}
 
       {selectedTicket && (
-        <div className="fixed inset-0 z-[80] flex items-center justify-center overflow-y-auto bg-[#102A66]/20 px-4 py-4 backdrop-blur-[2px] sm:py-6">
-          <div className="flex max-h-[calc(100dvh-2rem)] w-full max-w-[680px] flex-col overflow-hidden border border-[#E1E7EE] bg-white shadow-[0_20px_70px_rgba(24,42,69,0.16)] sm:max-h-[calc(100dvh-3rem)]">
-            <div className="flex shrink-0 items-start justify-between border-b border-[#E8ECF1] px-6 py-5">
+        <div className="fixed inset-0 z-[80] flex items-center justify-center overflow-y-auto bg-brand-hover/20 px-4 py-4 backdrop-blur-[2px] sm:py-6">
+          <div className="flex max-h-[calc(100dvh-2rem)] w-full max-w-[680px] flex-col overflow-hidden border border-line-subtle bg-surface shadow-none sm:max-h-[calc(100dvh-3rem)]">
+            <div className="flex shrink-0 items-start justify-between border-b border-line-subtle px-6 py-5">
               <div className="min-w-0 pr-4">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#7C8797]">Solicitud de soporte</p>
-                <h2 className="mt-1 text-lg font-semibold tracking-tight text-[#182A45]">{selectedTicket.titulo}</h2>
+                <p className="m-mono text-ink-muted">Solicitud de soporte</p>
+                <h2 className="mt-1 text-lg font-semibold tracking-tight text-ink">{selectedTicket.titulo}</h2>
               </div>
               <button
                 type="button"
                 onClick={() => setSelectedTicket(null)}
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#7C8797] hover:bg-[#F4F6F8] hover:text-[#26344A]"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-ink-muted hover:bg-surface-3 hover:text-ink"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -759,36 +584,36 @@ export default function Support() {
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 py-6">
               <div className="space-y-6">
                 <div className="flex flex-wrap gap-2">
-                <span className="rounded-full border border-[#D5E0F5] bg-[#F5F8FF] px-2.5 py-1 text-[9px] font-semibold uppercase tracking-[0.08em] text-[#173B8F]">
+                <span className="rounded-full border border-line-subtle bg-brand-soft px-2.5 py-1 m-mono text-brand-ink">
                   {STATUS_LABELS[selectedTicket.estado]}
                 </span>
-                <span className="rounded-full border border-[#E2E7ED] bg-[#F8FAFC] px-2.5 py-1 text-[9px] font-semibold uppercase tracking-[0.08em] text-[#697587]">
-                  Prioridad {PRIORITY_LABELS[selectedTicket.prioridad]}
+                <span className="rounded-full border border-line-subtle bg-surface-2 px-2.5 py-1 m-mono text-ink-2">
+                  Prioridad {PRIORITY_LABELS[selectedTicket.prioridad] ?? selectedTicket.prioridad}
                 </span>
               </div>
 
-              <div className="border-y border-[#E8ECF1] py-5">
-                <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.15em] text-[#8993A2]">Descripción</p>
-                <p className="whitespace-pre-wrap text-[13px] leading-6 text-[#526174]">{selectedTicket.descripcion}</p>
+              <div className="border-y border-line-subtle py-5">
+                <p className="mb-2 m-mono text-ink-muted">Descripción</p>
+                <p className="whitespace-pre-wrap text-[13px] leading-6 text-ink-2">{selectedTicket.descripcion}</p>
               </div>
 
               <div className="grid gap-4 sm:grid-cols-3">
                 <div>
-                  <p className="text-[10px] font-semibold uppercase tracking-[0.13em] text-[#8993A2]">Creada</p>
-                  <p className="mt-1 text-[12px] font-medium text-[#344054]">{formatDateTime(selectedTicket.created_at)}</p>
+                  <p className="m-mono text-ink-muted">Creada</p>
+                  <p className="mt-1 text-[12px] font-medium text-ink">{formatDateTime(selectedTicket.created_at)}</p>
                 </div>
                 <div>
-                  <p className="text-[10px] font-semibold uppercase tracking-[0.13em] text-[#8993A2]">Última actualización</p>
-                  <p className="mt-1 text-[12px] font-medium text-[#344054]">{formatDateTime(selectedTicket.updated_at)}</p>
+                  <p className="m-mono text-ink-muted">Última actualización</p>
+                  <p className="mt-1 text-[12px] font-medium text-ink">{formatDateTime(selectedTicket.updated_at)}</p>
                 </div>
                 <div>
-                  <p className="text-[10px] font-semibold uppercase tracking-[0.13em] text-[#8993A2]">Cierre</p>
-                  <p className="mt-1 text-[12px] font-medium text-[#344054]">{formatDateTime(selectedTicket.fecha_cierre)}</p>
+                  <p className="m-mono text-ink-muted">Cierre</p>
+                  <p className="mt-1 text-[12px] font-medium text-ink">{formatDateTime(selectedTicket.fecha_cierre)}</p>
                 </div>
               </div>
 
               {selectedTicket.estado === "cerrado" && (
-                <div className="flex items-center gap-3 border border-[#DCEEE2] bg-[#F3FAF5] px-4 py-3 text-[11px] text-[#397654]">
+                <div className="flex items-center gap-3 border border-line-subtle bg-success-bg px-4 py-3 text-xs text-success">
                   <CheckCircle2 className="h-4 w-4 shrink-0" />
                   Esta solicitud ha sido cerrada por el equipo de soporte.
                 </div>
@@ -797,11 +622,11 @@ export default function Support() {
 
             </div>
 
-            <div className="flex shrink-0 justify-end border-t border-[#E8ECF1] px-6 py-4">
+            <div className="flex shrink-0 justify-end border-t border-line-subtle px-6 py-4">
               <button
                 type="button"
                 onClick={() => setSelectedTicket(null)}
-                className="rounded-lg bg-[#173B8F] px-4 py-2.5 text-[11px] font-semibold text-white hover:bg-[#102A66]"
+                className="rounded-lg bg-brand px-4 py-2.5 text-xs font-semibold text-on-brand hover:bg-brand-hover"
               >
                 Cerrar
               </button>

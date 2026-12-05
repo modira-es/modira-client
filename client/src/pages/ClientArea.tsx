@@ -1,8 +1,13 @@
+import { StatGrid } from "@/components/modira/PageKit";
+import { ScrollableList } from "@/components/modira/ScrollableList";
+import { CareCard, CompanyExtraFields, LegalRecord, RecentActivity } from "@/components/client/DashboardExtras";
+import { CountUp, useFillOnMount } from "@/components/modira/Motion";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import ClientFloatingActions from "@/components/ClientFloatingActions";
+import PendingDeliveries from "@/components/projects/DeliveryReview";
 import {
   AlertCircle,
   AlertTriangle,
@@ -74,6 +79,7 @@ interface Project {
   fecha_fin: string | null;
   change_requests_enabled: boolean;
   change_requests_deadline: string | null;
+  closure_type?: "finished" | "cancelled" | null;
   created_at: string | null;
   updated_at: string | null;
 }
@@ -262,19 +268,22 @@ const normalizeStatus = (value?: string | null) => {
   if (status === "activo" || status.includes("curso")) return "Activo";
   if (status === "pausado") return "Pausado";
   if (status === "entregado") return "Entregado";
+  if (status === "aprobación pendiente") return "Aprobación pendiente";
+  if (status === "aprobado") return "Aprobado";
+  if (status === "en servicio") return "En servicio";
   if (status === "completado") return "Completado";
   if (status === "cancelado") return "Cancelado";
   return value || "Pendiente";
 };
 
 const dialogCancelClass =
-  "h-9 min-w-[120px] justify-center border-[#D9E0E8] bg-white px-4 text-[11px] font-semibold text-[#4E5B6F] hover:border-[#C7D0DB] hover:bg-[#F3F5F8] hover:text-[#445166]";
+  "h-9 min-w-[120px] justify-center border-line-subtle bg-surface px-4 text-xs font-semibold text-ink-2 hover:border-line hover:bg-surface-3 hover:text-ink-2";
 
 const dialogPrimaryClass =
-  "h-9 min-w-[120px] justify-center bg-[#173B8F] px-4 text-[11px] font-semibold text-white hover:bg-[#102A66]";
+  "h-9 min-w-[120px] justify-center bg-brand px-4 text-xs font-semibold text-on-brand hover:bg-brand-hover";
 
 const dialogDangerClass =
-  "h-9 min-w-[120px] justify-center bg-[#9E5555] px-4 text-[11px] font-semibold text-white hover:bg-[#874747]";
+  "h-9 min-w-[120px] justify-center bg-danger-fill px-4 text-xs font-semibold text-white hover:bg-danger-fill-hover";
 
 const ProgressRing = ({
   percentage,
@@ -286,7 +295,9 @@ const ProgressRing = ({
   const value = Math.max(0, Math.min(100, Math.round(percentage)));
   const radius = 46;
   const circumference = 2 * Math.PI * radius;
-  const offset = circumference - (value / 100) * circumference;
+  // Se llena desde 0 al montarse (entrada en la página o fin de la carga).
+  const shown = useFillOnMount(value);
+  const offset = circumference - (shown / 100) * circumference;
 
   return (
     <div className="relative h-28 w-28 shrink-0 sm:h-32 sm:w-32">
@@ -303,7 +314,7 @@ const ProgressRing = ({
           fill="none"
           stroke="currentColor"
           strokeWidth="5"
-          className="text-[#E8ECF2]"
+          className="text-line-subtle"
         />
         <circle
           cx="60"
@@ -314,20 +325,18 @@ const ProgressRing = ({
           strokeWidth="5"
           strokeLinecap="round"
           className={[
-            tone === "paused" ? "text-amber-400" : "text-emerald-500",
-            "transition-all duration-700 ease-out",
+            tone === "paused" ? "text-warning" : value >= 100 ? "text-success" : "text-brand-ink",
+            "transition-[stroke-dashoffset] duration-700 ease-[cubic-bezier(.2,.8,.2,1)]",
           ].join(" ")}
           strokeDasharray={circumference}
           strokeDashoffset={offset}
         />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <span className="text-2xl font-semibold tracking-tight text-[#102A66] sm:text-3xl">
-          {value}%
+        <span className="m-num text-[26px] text-ink sm:text-[30px]" aria-hidden="true">
+          <CountUp value={value} duration={700} />%
         </span>
-        <span className="mt-0.5 text-[9px] font-medium uppercase tracking-[0.16em] text-[#8A96A8]">
-          progreso
-        </span>
+        <span className="m-mono mt-1 text-ink-muted" aria-hidden="true">Progreso</span>
       </div>
     </div>
   );
@@ -342,17 +351,19 @@ const MilestoneTimeline = ({
 }) => {
   if (!milestones.length) {
     return (
-      <p className="text-xs leading-5 text-[#8792A3]">
+      <p className="text-xs leading-5 text-ink-muted">
         Todavía no se han definido hitos para este proyecto.
       </p>
     );
   }
 
-  const projectCompleted = projectStatus === "Completado";
+  const projectCompleted = ["Aprobación pendiente", "Aprobado", "En servicio", "Completado"].includes(projectStatus);
   const projectPaused = projectStatus === "Pausado";
 
   return (
-    <div className="w-full overflow-x-auto pb-1">
+    // overflow-x-auto también recorta en vertical: el margen deja ver entero
+    // el anillo (ring-4) del hito en curso.
+    <div className="w-full overflow-x-auto px-1 py-1.5">
       <div
         className="mx-auto grid w-full max-w-5xl"
         style={{
@@ -383,23 +394,23 @@ const MilestoneTimeline = ({
 
           const lineColor = projectPaused
             ? lineToPreviousIsCompleted
-              ? "bg-amber-400"
-              : "bg-[#DDE2E9]"
+              ? "bg-warning-fill"
+              : "bg-line-subtle"
             : lineToPreviousIsCompleted
-              ? "bg-emerald-500"
-              : "bg-[#DDE2E9]";
+              ? "bg-success-fill"
+              : "bg-line-subtle";
 
           const nodeColor = projectCompleted
-            ? "border-emerald-500 bg-emerald-500 text-white"
+            ? "border-success bg-success-fill text-white"
             : projectPaused && completed
-              ? "border-amber-400 bg-amber-400 text-white"
+              ? "border-warning bg-warning-fill text-white"
               : completed
-                ? "border-emerald-500 bg-emerald-500 text-white"
+                ? "border-success bg-success-fill text-white"
                 : current
                   ? projectPaused
-                    ? "border-amber-400 bg-white text-amber-600 ring-4 ring-amber-400/10"
-                    : "border-[#173B8F] bg-white text-[#173B8F] ring-4 ring-[#173B8F]/5"
-                  : "border-[#CBD3DE] bg-white text-[#A1AAB8]";
+                    ? "border-warning bg-surface text-warning ring-4 ring-warning/20"
+                    : "border-brand bg-surface text-brand-ink ring-4 ring-brand/20"
+                  : "border-line bg-surface text-ink-muted";
 
           return (
             <div
@@ -445,9 +456,9 @@ const MilestoneTimeline = ({
                     milestones[index + 1].estado === "completado" ||
                     projectCompleted
                       ? projectPaused
-                        ? "bg-amber-400"
-                        : "bg-emerald-500"
-                      : "bg-[#DDE2E9]",
+                        ? "bg-warning-fill"
+                        : "bg-success-fill"
+                      : "bg-line-subtle",
                   ].join(" ")}
                 />
               )}
@@ -476,12 +487,12 @@ const MilestoneTimeline = ({
                       className={[
                         "h-1.5 w-1.5 rounded-full",
                         projectPaused
-                          ? "bg-amber-500"
-                          : "bg-[#173B8F]",
+                          ? "bg-warning-fill"
+                          : "bg-brand",
                       ].join(" ")}
                     />
                   ) : (
-                    <span className="h-1.5 w-1.5 rounded-full bg-[#CBD3DE]" />
+                    <span className="h-1.5 w-1.5 rounded-full bg-line" />
                   )}
                 </div>
 
@@ -489,10 +500,10 @@ const MilestoneTimeline = ({
 
                 <p
                   className={[
-                    "mt-2 w-full max-w-[110px] truncate text-[11px] font-medium leading-4",
+                    "mt-2 w-full max-w-[110px] truncate text-xs font-medium leading-4",
                     completed || current
-                      ? "text-[#26344A]"
-                      : "text-[#707C8D]",
+                      ? "text-ink"
+                      : "text-ink-2",
                   ].join(" ")}
                   title={milestone.nombre}
                 >
@@ -501,7 +512,7 @@ const MilestoneTimeline = ({
 
                 {/* FECHA */}
 
-                <p className="mt-0.5 whitespace-nowrap text-[10px] text-[#9AA4B2]">
+                <p className="mt-0.5 text-xs leading-4 text-ink-muted [text-wrap:balance]">
                   {formatCompactDate(milestone.fecha_prevista)}
                 </p>
 
@@ -526,11 +537,11 @@ const SectionTitle = ({
   <div className="mb-5 flex items-end justify-between gap-4">
     <div>
       {eyebrow && (
-        <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#7C8797]">
+        <p className="mb-1 m-mono text-ink-muted">
           {eyebrow}
         </p>
       )}
-      <h2 className="text-xl font-semibold tracking-tight text-[#182A45] sm:text-2xl">
+      <h2 className="m-h2 text-ink sm:text-[22px]">
         {title}
       </h2>
     </div>
@@ -538,130 +549,21 @@ const SectionTitle = ({
   </div>
 );
 
-const ClientAreaSidebar = ({
-  isOpen,
-  onToggle,
-  location,
-  onNavigate,
-  onLogout,
-}: {
+/*
+ * La navegación del área de cliente vive ahora en el armazón compartido
+ * (components/ClientShell.tsx, montado por ClientRoute) como barra
+ * superior. Este componente se mantiene como no-op para no alterar el
+ * resto de la página; los destinos (incluidos #perfil y #ayuda) siguen
+ * disponibles desde la barra superior y el menú de cuenta.
+ */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+const ClientAreaSidebar = (_props: {
   isOpen: boolean;
   onToggle: () => void;
   location: string;
   onNavigate: (path: string) => void;
   onLogout: () => void;
-}) => {
-  const navigationItems = [
-    { label: "Inicio", path: "/area-cliente", icon: Home },
-    { label: "Mi perfil", path: "#perfil", icon: UserRound },
-    { label: "Mis proyectos", path: "/area-cliente/proyectos", icon: BriefcaseBusiness },
-    { label: "Mantenimiento", path: "/area-cliente/mantenimiento", icon: ClipboardList },
-    { label: "Presupuestos", path: "/area-cliente/presupuestos", icon: FileText },
-    { label: "Facturación", path: "/area-cliente/facturacion", icon: Receipt },
-    { label: "Documentos", path: "/area-cliente/documentos", icon: FileText },
-    { label: "Soporte técnico", path: "/area-cliente/soporte", icon: Wrench },
-    { label: "Ayuda", path: "#ayuda", icon: CircleHelp },
-  ];
-
-  const isActive = (path: string) => {
-    if (path.startsWith("#")) return false;
-    if (path === "/area-cliente") return location === "/area-cliente";
-    return location.startsWith(path);
-  };
-
-  return (
-    <>
-      {isOpen && (
-        <button
-          type="button"
-          aria-label="Cerrar menú"
-          onClick={onToggle}
-          className="fixed inset-0 z-40 bg-[#102A66]/5 lg:hidden"
-        />
-      )}
-
-      <aside
-        className={[
-          "fixed left-0 top-0 z-50 flex h-screen flex-col border-r border-[#E3E8EE] bg-white transition-[width] duration-200 ease-out",
-          isOpen ? "w-[236px]" : "w-[62px]",
-        ].join(" ")}
-      >
-        <div className="flex h-[72px] shrink-0 items-center border-b border-[#E8ECF2] px-3">
-          {isOpen ? (
-            <>
-              <div className="flex min-w-0 flex-1 items-center px-2">
-                <span className="modira-font text-lg tracking-wide text-[#26344A]">MODIRA</span>
-              </div>
-              <button
-                type="button"
-                onClick={onToggle}
-                aria-label="Cerrar menú"
-                title="Cerrar menú"
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[#718096] transition-colors hover:bg-[#F2F5F9] hover:text-[#173B8F]"
-              >
-                <X className="h-4 w-4" strokeWidth={1.8} />
-              </button>
-            </>
-          ) : (
-            <button
-              type="button"
-              onClick={onToggle}
-              aria-label="Abrir menú"
-              title="Abrir menú"
-              className="flex h-8 w-full items-center justify-center rounded-md text-[#718096] transition-colors hover:bg-[#F2F5F9] hover:text-[#173B8F]"
-            >
-              <Menu className="h-5 w-5" strokeWidth={1.8} />
-            </button>
-          )}
-        </div>
-
-        <nav className="flex-1 overflow-y-auto px-2 py-4">
-          <div className="space-y-1">
-            {navigationItems.map((item) => {
-              const Icon = item.icon;
-              const active = isActive(item.path);
-              return (
-                <button
-                  key={item.label}
-                  type="button"
-                  onClick={() => onNavigate(item.path)}
-                  title={!isOpen ? item.label : undefined}
-                  className={[
-                    "group flex w-full items-center rounded-md text-left transition-colors duration-150",
-                    isOpen ? "gap-3 px-3 py-2.5" : "justify-center px-2 py-2.5",
-                    active
-                      ? "bg-[#173B8F] text-white"
-                      : "text-[#647187] hover:bg-[#F3F5F8] hover:text-[#173B8F]",
-                  ].join(" ")}
-                >
-                  <Icon className="h-[17px] w-[17px] shrink-0" strokeWidth={1.75} />
-                  {isOpen && (
-                    <span className="truncate text-[12px] font-medium">{item.label}</span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </nav>
-
-        <div className="shrink-0 border-t border-[#E8ECF2] p-2">
-          <button
-            type="button"
-            onClick={onLogout}
-            title={!isOpen ? "Cerrar sesión" : undefined}
-            className={[
-              "flex w-full items-center rounded-md text-[#718096] transition-colors duration-150 hover:bg-[#F3F5F8] hover:text-[#173B8F]",
-              isOpen ? "gap-3 px-3 py-2.5" : "justify-center px-2 py-2.5",
-            ].join(" ")}
-          >
-            <LogOut className="h-[17px] w-[17px] shrink-0" strokeWidth={1.75} />
-            {isOpen && <span className="text-[12px] font-medium">Cerrar sesión</span>}
-          </button>
-        </div>
-      </aside>
-    </>
-  );
-};
+}) => null;
 
 const CompanySection = ({
   companyId,
@@ -920,16 +822,16 @@ const CompanySection = ({
   if (!companyId) {
     return (
       <div className="min-w-0">
-        <div className="border-y border-[#E7EBF0] py-6 lg:border-y-0 lg:border-l lg:pl-8">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#8792A3]">
+        <div className="h-full border-t border-line-subtle p-5 sm:p-6 lg:border-l lg:border-t-0">
+          <p className="m-mono text-ink-muted">
             Empresa
           </p>
 
-          <h3 className="mt-1 text-sm font-semibold text-[#344156]">
+          <h3 className="mt-1 text-sm font-semibold text-ink">
             No hay una empresa asociada
           </h3>
 
-          <p className="mt-1 text-xs leading-5 text-[#8993A2]">
+          <p className="mt-1 text-xs leading-5 text-ink-muted">
             Para utilizar los servicios de empresa de Modira,
             primero necesitas tener una empresa asociada a tu cuenta.
           </p>
@@ -943,18 +845,18 @@ const CompanySection = ({
 
   return (
     <div className="min-w-0">
-      <div className="border-y border-[#E7EBF0] py-6 lg:border-y-0 lg:border-l lg:pl-8">
+      <div className="border-y border-line-subtle py-6 lg:border-y-0 lg:border-l lg:pl-8">
         <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#8792A3]">
+            <p className="m-mono text-ink-muted">
               Empresa
             </p>
 
-            <h3 className="mt-1 text-sm font-semibold text-[#344156]">
+            <h3 className="mt-1 text-sm font-semibold text-ink">
               Datos fiscales
             </h3>
 
-            <p className="mt-1 text-xs leading-5 text-[#8993A2]">
+            <p className="mt-1 text-xs leading-5 text-ink-muted">
               Información utilizada para la documentación comercial y la
               facturación.
             </p>
@@ -965,7 +867,7 @@ const CompanySection = ({
             variant="outline"
             onClick={handleOpen}
             disabled={loading || requestPending}
-            className="h-9 shrink-0 justify-center border-[#D7DEE7] bg-white px-3 text-[11px] font-semibold text-[#667386] transition-colors hover:border-[#173B8F] hover:bg-[#173B8F] hover:text-white disabled:opacity-50"
+            className="h-9 shrink-0 justify-center border-line bg-surface px-3 text-xs font-semibold text-ink-2 transition-colors hover:border-brand hover:bg-brand hover:text-on-brand disabled:opacity-50"
           >
             <Edit2 className="mr-1.5 h-3.5 w-3.5" />
 
@@ -979,18 +881,18 @@ const CompanySection = ({
 
         <div className="mt-5 space-y-4">
           <div>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.13em] text-[#9AA3AF]">
+            <p className="m-mono text-ink-muted">
               Empresa
             </p>
 
-            <p className="mt-1 truncate text-xs font-medium text-[#445166]">
+            <p className="mt-1 truncate text-xs font-medium text-ink-2">
               {companyName || "Sin definir"}
             </p>
           </div>
 
           <div className="grid gap-x-8 gap-y-4 sm:grid-cols-2">
             <div>
-              <p className="text-[10px] font-semibold uppercase tracking-[0.13em] text-[#9AA3AF]">
+              <p className="m-mono text-ink-muted">
                 Razón social
               </p>
 
@@ -998,8 +900,8 @@ const CompanySection = ({
                 className={[
                   "mt-1 truncate text-xs font-medium",
                   form.legal_name
-                    ? "text-[#445166]"
-                    : "text-[#A0A8B4]",
+                    ? "text-ink-2"
+                    : "text-ink-muted",
                 ].join(" ")}
               >
                 {form.legal_name || "Pendiente"}
@@ -1007,7 +909,7 @@ const CompanySection = ({
             </div>
 
             <div>
-              <p className="text-[10px] font-semibold uppercase tracking-[0.13em] text-[#9AA3AF]">
+              <p className="m-mono text-ink-muted">
                 NIF/CIF
               </p>
 
@@ -1015,8 +917,8 @@ const CompanySection = ({
                 className={[
                   "mt-1 truncate text-xs font-medium",
                   form.cif_vat
-                    ? "text-[#445166]"
-                    : "text-[#A0A8B4]",
+                    ? "text-ink-2"
+                    : "text-ink-muted",
                 ].join(" ")}
               >
                 {form.cif_vat || "Pendiente"}
@@ -1024,7 +926,7 @@ const CompanySection = ({
             </div>
 
             <div>
-              <p className="text-[10px] font-semibold uppercase tracking-[0.13em] text-[#9AA3AF]">
+              <p className="m-mono text-ink-muted">
                 Correo de facturación 
               </p>
 
@@ -1032,8 +934,8 @@ const CompanySection = ({
                 className={[
                   "mt-1 truncate text-xs font-medium",
                   form.billing_email
-                    ? "text-[#445166]"
-                    : "text-[#A0A8B4]",
+                    ? "text-ink-2"
+                    : "text-ink-muted",
                 ].join(" ")}
               >
                 {form.billing_email || "No definido"}
@@ -1041,7 +943,7 @@ const CompanySection = ({
             </div>
 
             <div>
-              <p className="text-[10px] font-semibold uppercase tracking-[0.13em] text-[#9AA3AF]">
+              <p className="m-mono text-ink-muted">
                 Código postal
               </p>
 
@@ -1049,8 +951,8 @@ const CompanySection = ({
                 className={[
                   "mt-1 truncate text-xs font-medium",
                   form.postal_code
-                    ? "text-[#445166]"
-                    : "text-[#A0A8B4]",
+                    ? "text-ink-2"
+                    : "text-ink-muted",
                 ].join(" ")}
               >
                 {form.postal_code || "Pendiente"}
@@ -1058,7 +960,7 @@ const CompanySection = ({
             </div>
 
             <div className="sm:col-span-2">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.13em] text-[#9AA3AF]">
+              <p className="m-mono text-ink-muted">
                 Dirección fiscal
               </p>
 
@@ -1066,8 +968,8 @@ const CompanySection = ({
                 className={[
                   "mt-1 truncate text-xs font-medium",
                   form.address
-                    ? "text-[#445166]"
-                    : "text-[#A0A8B4]",
+                    ? "text-ink-2"
+                    : "text-ink-muted",
                 ].join(" ")}
               >
                 {form.address || "Pendiente"}
@@ -1075,7 +977,7 @@ const CompanySection = ({
             </div>
 
             <div>
-              <p className="text-[10px] font-semibold uppercase tracking-[0.13em] text-[#9AA3AF]">
+              <p className="m-mono text-ink-muted">
                 Localidad
               </p>
 
@@ -1083,8 +985,8 @@ const CompanySection = ({
                 className={[
                   "mt-1 truncate text-xs font-medium",
                   form.city
-                    ? "text-[#445166]"
-                    : "text-[#A0A8B4]",
+                    ? "text-ink-2"
+                    : "text-ink-muted",
                 ].join(" ")}
               >
                 {form.city || "Pendiente"}
@@ -1092,7 +994,7 @@ const CompanySection = ({
             </div>
 
             <div>
-              <p className="text-[10px] font-semibold uppercase tracking-[0.13em] text-[#9AA3AF]">
+              <p className="m-mono text-ink-muted">
                 Provincia
               </p>
 
@@ -1100,8 +1002,8 @@ const CompanySection = ({
                 className={[
                   "mt-1 truncate text-xs font-medium",
                   form.province
-                    ? "text-[#445166]"
-                    : "text-[#A0A8B4]",
+                    ? "text-ink-2"
+                    : "text-ink-muted",
                 ].join(" ")}
               >
                 {form.province || "No definida"}
@@ -1109,22 +1011,22 @@ const CompanySection = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 border-t border-[#EEF1F5] pt-4">
+          <div className="flex items-center gap-2 border-t border-divider pt-4">
             <span
               className={[
                 "h-1.5 w-1.5 rounded-full",
                 fiscalComplete
-                  ? "bg-emerald-500"
-                  : "bg-amber-400",
+                  ? "bg-success-fill"
+                  : "bg-warning-fill",
               ].join(" ")}
             />
 
             <p
               className={[
-                "text-[11px] font-medium",
+                "text-xs font-medium",
                 fiscalComplete
-                  ? "text-[#5E9470]"
-                  : "text-[#9A8050]",
+                  ? "text-success"
+                  : "text-warning",
               ].join(" ")}
             >
               {fiscalComplete
@@ -1134,18 +1036,18 @@ const CompanySection = ({
           </div>
 
           {requestPending && (
-            <div className="flex items-start gap-2.5 border-t border-[#EEF1F5] pt-4">
+            <div className="flex items-start gap-2.5 border-t border-divider pt-4">
               <Clock3
-                className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#173B8F]"
+                className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand-ink"
                 strokeWidth={1.8}
               />
 
               <div>
-                <p className="text-[11px] font-medium text-[#173B8F]">
+                <p className="text-xs font-medium text-brand-ink">
                   Cambio de empresa y datos fiscales pendiente de revisión
                 </p>
 
-                <p className="mt-0.5 text-[10px] leading-4 text-[#8993A2]">
+                <p className="mt-0.5 text-xs leading-4 text-ink-muted">
                   Los datos actuales seguirán siendo los oficiales hasta
                   que Modira apruebe la solicitud.
                 </p>
@@ -1154,12 +1056,12 @@ const CompanySection = ({
           )}
 
           {requestRejected && pendingRequest?.review_notes && (
-            <div className="border-t border-[#EEF1F5] pt-4">
-              <p className="text-[11px] font-medium text-[#7B8798]">
+            <div className="border-t border-divider pt-4">
+              <p className="text-xs font-medium text-ink-muted">
                 La última solicitud fue rechazada.
               </p>
 
-              <p className="mt-1 text-[10px] leading-4 text-[#8993A2]">
+              <p className="mt-1 text-xs leading-4 text-ink-muted">
                 Motivo: {pendingRequest.review_notes}
               </p>
             </div>
@@ -1170,7 +1072,7 @@ const CompanySection = ({
       <Dialog open={isOpen} onOpenChange={setIsOpen}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
-            <DialogTitle className="text-[#182A45]">
+            <DialogTitle className="text-ink">
               Solicitar cambio de empresa y datos fiscales
             </DialogTitle>
 
@@ -1182,14 +1084,14 @@ const CompanySection = ({
 
           {loading ? (
             <div className="flex items-center justify-center py-10">
-              <Loader2 className="h-6 w-6 animate-spin text-[#173B8F]" />
+              <Loader2 className="h-6 w-6 animate-spin text-brand-ink" />
             </div>
           ) : (
             <div className="grid gap-5 py-4">
-              <div className="flex items-start gap-3 border-b border-[#E8ECF2] pb-4">
+              <div className="flex items-start gap-3 border-b border-line-subtle pb-4">
                 <div className="grid gap-2 sm:col-span-2">
                   <Label htmlFor="company-name">
-                    Nombre de empresa <span className="text-red-500">*</span>
+                    Nombre de empresa <span className="text-danger">*</span>
                   </Label>
 
                   <Input
@@ -1210,7 +1112,7 @@ const CompanySection = ({
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="grid gap-2 sm:col-span-2">
                   <Label htmlFor="company-legal-name">
-                    Razón social <span className="text-red-500">*</span>
+                    Razón social <span className="text-danger">*</span>
                   </Label>
 
                   <Input
@@ -1229,7 +1131,7 @@ const CompanySection = ({
 
                 <div className="grid gap-2">
                   <Label htmlFor="company-cif">
-                    NIF/CIF <span className="text-red-500">*</span>
+                    NIF/CIF <span className="text-danger">*</span>
                   </Label>
 
                   <Input
@@ -1269,7 +1171,7 @@ const CompanySection = ({
 
                 <div className="grid gap-2 sm:col-span-2">
                   <Label htmlFor="company-address">
-                    Dirección fiscal <span className="text-red-500">*</span>
+                    Dirección fiscal <span className="text-danger">*</span>
                   </Label>
 
                   <Input
@@ -1288,7 +1190,7 @@ const CompanySection = ({
 
                 <div className="grid gap-2">
                   <Label htmlFor="company-postal-code">
-                    Código postal <span className="text-red-500">*</span>
+                    Código postal <span className="text-danger">*</span>
                   </Label>
 
                   <Input
@@ -1308,7 +1210,7 @@ const CompanySection = ({
 
                 <div className="grid gap-2">
                   <Label htmlFor="company-city">
-                    Localidad <span className="text-red-500">*</span>
+                    Localidad <span className="text-danger">*</span>
                   </Label>
 
                   <Input
@@ -1346,7 +1248,7 @@ const CompanySection = ({
 
                 <div className="grid gap-2">
                   <Label htmlFor="company-country">
-                    País <span className="text-red-500">*</span>
+                    País <span className="text-danger">*</span>
                   </Label>
 
                   <Input
@@ -1365,18 +1267,18 @@ const CompanySection = ({
                 </div>
               </div>
 
-              <div className="border-t border-[#E8ECF2] pt-4">
-                <p className="text-[11px] font-semibold text-[#52627A]">
+              <div className="border-t border-line-subtle pt-4">
+                <p className="text-xs font-semibold text-ink-2">
                   Proyectos existentes
                 </p>
 
-                <p className="mt-1 text-[10px] leading-4 text-[#8993A2]">
+                <p className="mt-1 text-xs leading-4 text-ink-muted">
                   Puedes aplicar el cambio también a proyectos Pendientes,
                   Activos o Pausados que todavía no hayan tenido ninguna
                   factura normal.
                 </p>
 
-                <label className="mt-3 flex cursor-pointer items-start gap-2.5 text-[11px] text-[#52627A]">
+                <label className="mt-3 flex cursor-pointer items-start gap-2.5 text-xs text-ink-2">
                   <input
                     type="checkbox"
                     checked={form.apply_to_active_projects}
@@ -1387,7 +1289,7 @@ const CompanySection = ({
                       }))
                     }
                     disabled={saving}
-                    className="mt-0.5 h-3.5 w-3.5 rounded border-[#C7D0DB] text-[#173B8F] focus:ring-[#173B8F]"
+                    className="mt-0.5 h-3.5 w-3.5 rounded border-line text-brand-ink focus:ring-brand"
                   />
                   <span>
                     Aplicar también el cambio a los proyectos existentes que
@@ -1396,7 +1298,7 @@ const CompanySection = ({
                 </label>
 
                 {!form.apply_to_active_projects && (
-                  <p className="mt-2 text-[10px] leading-4 text-[#8993A2]">
+                  <p className="mt-2 text-xs leading-4 text-ink-muted">
                     Los proyectos existentes conservarán su empresa actual.
                     Los nuevos proyectos utilizarán la nueva empresa una vez
                     aprobada la solicitud.
@@ -1424,8 +1326,8 @@ const CompanySection = ({
                 />
               </div>
 
-              <div className="border-t border-[#E8ECF2] pt-4">
-                <p className="text-[11px] leading-5 text-[#8993A2]">
+              <div className="border-t border-line-subtle pt-4">
+                <p className="text-xs leading-5 text-ink-muted">
                   Los datos de empresa y fiscales deben corresponder a la
                   empresa que quedará asociada a tu cuenta. La solicitud
                   quedará registrada y será revisada por Modira antes de
@@ -1676,33 +1578,33 @@ const CompanyIvaSection = ({
 
   return (
     <>
-      <div className="mt-10 border-t border-[#E8ECF2] pt-8">
+      <div className="mt-6 rounded-2xl border border-line-subtle bg-surface p-5 sm:p-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="max-w-3xl">
             <div className="flex items-center gap-2">
               <Percent
-                className="h-4 w-4 text-[#8A95A4]"
+                className="h-4 w-4 text-ink-muted"
                 strokeWidth={1.7}
               />
 
-              <p className="text-xs font-semibold text-[#4A586D]">
+              <p className="text-xs font-semibold text-ink-2">
                 Tratamiento de IVA
               </p>
             </div>
 
-            <p className="mt-1.5 text-[11px] leading-5 text-[#8993A2]">
+            <p className="mt-1.5 text-xs leading-5 text-ink-muted">
               El IVA general de tu empresa se utiliza como referencia para
               presupuestos y facturas. Si necesitas un tratamiento fiscal
               diferente, puedes solicitarlo para que Modira lo revise.
             </p>
 
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
-              <div className="border-y border-[#E8ECF2] py-3">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.13em] text-[#9AA3AF]">
+              <div className="border-y border-line-subtle py-3">
+                <p className="m-mono text-ink-muted">
                   IVA actualmente aplicado
                 </p>
 
-                <p className="mt-1 text-sm font-semibold text-[#445166]">
+                <p className="mt-1 text-sm font-semibold text-ink-2">
                   {effectiveIva
                     ? effectiveIva.iva_aplicado
                       ? `${Number(effectiveIva.iva_porcentaje)} %`
@@ -1711,21 +1613,21 @@ const CompanyIvaSection = ({
                 </p>
               </div>
 
-              <div className="border-y border-[#E8ECF2] py-3">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.13em] text-[#9AA3AF]">
+              <div className="border-y border-line-subtle py-3">
+                <p className="m-mono text-ink-muted">
                   Solicitud
                 </p>
 
                 <p
                   className={[
-                    "mt-1 text-[11px] font-medium",
+                    "mt-1 text-xs font-medium",
                     requestPending
-                      ? "text-[#9A8050]"
+                      ? "text-warning"
                       : requestApproved
-                        ? "text-[#5E9470]"
+                        ? "text-success"
                         : requestRejected
-                          ? "text-[#A05A5A]"
-                          : "text-[#667386]",
+                          ? "text-danger"
+                          : "text-ink-2",
                   ].join(" ")}
                 >
                   {requestPending
@@ -1740,18 +1642,18 @@ const CompanyIvaSection = ({
             </div>
 
             {requestPending && (
-              <div className="mt-4 flex items-start gap-2.5 border-t border-[#EEF1F5] pt-4">
+              <div className="mt-4 flex items-start gap-2.5 border-t border-divider pt-4">
                 <Clock3
-                  className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#173B8F]"
+                  className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand-ink"
                   strokeWidth={1.8}
                 />
 
                 <div>
-                  <p className="text-[11px] font-medium text-[#173B8F]">
+                  <p className="text-xs font-medium text-brand-ink">
                     Solicitud de cambio de IVA pendiente de revisión
                   </p>
 
-                  <p className="mt-0.5 text-[10px] leading-4 text-[#8993A2]">
+                  <p className="mt-0.5 text-xs leading-4 text-ink-muted">
                     Tu tratamiento fiscal actual seguirá aplicándose hasta
                     que Modira revise y resuelva la solicitud.
                   </p>
@@ -1760,24 +1662,24 @@ const CompanyIvaSection = ({
             )}
 
             {requestRejected && pendingRequest?.worker_notes && (
-              <div className="mt-4 border-t border-[#EEF1F5] pt-4">
-                <p className="text-[11px] font-medium text-[#7B8798]">
+              <div className="mt-4 border-t border-divider pt-4">
+                <p className="text-xs font-medium text-ink-muted">
                   La última solicitud de IVA fue rechazada.
                 </p>
 
-                <p className="mt-1 text-[10px] leading-4 text-[#8993A2]">
+                <p className="mt-1 text-xs leading-4 text-ink-muted">
                   Motivo: {pendingRequest.worker_notes}
                 </p>
               </div>
             )}
 
             {requestApproved && (
-              <div className="mt-4 border-t border-[#EEF1F5] pt-4">
-                <p className="text-[11px] font-medium text-[#5E9470]">
+              <div className="mt-4 border-t border-divider pt-4">
+                <p className="text-xs font-medium text-success">
                   La última solicitud de IVA ha sido aprobada.
                 </p>
 
-                <p className="mt-1 text-[10px] leading-4 text-[#8993A2]">
+                <p className="mt-1 text-xs leading-4 text-ink-muted">
                   El tratamiento aprobado queda disponible como referencia
                   general para la documentación comercial de la empresa.
                 </p>
@@ -1790,7 +1692,7 @@ const CompanyIvaSection = ({
             variant="outline"
             onClick={handleOpen}
             disabled={loading || requestPending}
-            className="h-9 shrink-0 justify-center border-[#D7DEE7] bg-white px-3 text-[11px] font-semibold text-[#667386] transition-colors hover:border-[#173B8F] hover:bg-[#173B8F] hover:text-white disabled:opacity-50"
+            className="h-9 shrink-0 justify-center border-line bg-surface px-3 text-xs font-semibold text-ink-2 transition-colors hover:border-brand hover:bg-brand hover:text-on-brand disabled:opacity-50"
           >
             <Percent className="mr-1.5 h-3.5 w-3.5" />
 
@@ -1804,7 +1706,7 @@ const CompanyIvaSection = ({
       <Dialog open={isOpen} onOpenChange={setIsOpen}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle className="text-[#182A45]">
+            <DialogTitle className="text-ink">
               Solicitar cambio de IVA
             </DialogTitle>
 
@@ -1817,29 +1719,29 @@ const CompanyIvaSection = ({
 
           {loading ? (
             <div className="flex items-center justify-center py-10">
-              <Loader2 className="h-6 w-6 animate-spin text-[#173B8F]" />
+              <Loader2 className="h-6 w-6 animate-spin text-brand-ink" />
             </div>
           ) : (
             <div className="grid gap-5 py-4">
-              <div className="border-b border-[#E8ECF2] pb-4">
+              <div className="border-b border-line-subtle pb-4">
                 <div className="flex items-start gap-3">
-                  <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center border border-[#E1E7EE] bg-[#F8FAFC] text-[#173B8F]">
+                  <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center border border-line-subtle bg-surface-2 text-brand-ink">
                     <Clock3 className="h-4 w-4" strokeWidth={1.8} />
                   </div>
 
                   <div>
-                    <p className="text-[11px] font-semibold text-[#445166]">
+                    <p className="text-xs font-semibold text-ink-2">
                       ¿Cómo funciona esta solicitud?
                     </p>
 
-                    <p className="mt-1 text-[10px] leading-5 text-[#8993A2]">
+                    <p className="mt-1 text-xs leading-5 text-ink-muted">
                       Indica el tratamiento de IVA que necesitas y explica
                       brevemente el motivo. La solicitud quedará pendiente
                       hasta que un empleado de Modira la revise. Mientras
                       tanto, se mantendrá el tratamiento fiscal actual.
                     </p>
 
-                    <p className="mt-1.5 text-[10px] leading-5 text-[#8993A2]">
+                    <p className="mt-1.5 text-xs leading-5 text-ink-muted">
                       Si se aprueba, el nuevo tratamiento pasará a ser la
                       referencia general de la empresa. Los contratos y
                       facturas de mantenimiento ya existentes mantienen su
@@ -1870,13 +1772,13 @@ const CompanyIvaSection = ({
                     className="max-w-[180px]"
                   />
 
-                  <span className="text-xs text-[#8993A2]">
+                  <span className="text-xs text-ink-muted">
                     %
                   </span>
                 </div>
               </div>
 
-              <label className="flex cursor-pointer items-start gap-3 border border-[#E1E7EE] bg-[#FAFBFC] p-3">
+              <label className="flex cursor-pointer items-start gap-3 border border-line-subtle bg-surface-2 p-3">
                 <input
                   type="checkbox"
                   checked={!ivaApplied}
@@ -1884,15 +1786,15 @@ const CompanyIvaSection = ({
                     setIvaApplied(!event.target.checked)
                   }
                   disabled={saving}
-                  className="mt-0.5 h-4 w-4 accent-[#173B8F]"
+                  className="mt-0.5 h-4 w-4 accent-brand-ink"
                 />
 
                 <span>
-                  <span className="block text-[11px] font-medium text-[#445166]">
+                  <span className="block text-xs font-medium text-ink-2">
                     Solicitar que el IVA no se aplique
                   </span>
 
-                  <span className="mt-0.5 block text-[10px] leading-4 text-[#8993A2]">
+                  <span className="mt-0.5 block text-xs leading-4 text-ink-muted">
                     Marca esta opción únicamente si tu situación fiscal
                     requiere no aplicar IVA.
                   </span>
@@ -1902,10 +1804,10 @@ const CompanyIvaSection = ({
               <div className="grid gap-2">
                 <div className="flex items-center justify-between gap-3">
                   <Label htmlFor="company-iva-reason">
-                    Justificación <span className="text-red-500">*</span>
+                    Justificación <span className="text-danger">*</span>
                   </Label>
 
-                  <span className="text-[10px] text-[#9AA3AF]">
+                  <span className="text-xs text-ink-muted">
                     {reason.length}/2000
                   </span>
                 </div>
@@ -1920,7 +1822,7 @@ const CompanyIvaSection = ({
                   maxLength={2000}
                   rows={5}
                   placeholder="Explica brevemente el motivo de la solicitud y, si procede, la situación fiscal que la justifica."
-                  className="w-full resize-none border border-[#D7DEE7] bg-white px-3 py-2.5 text-xs text-[#445166] outline-none transition-colors placeholder:text-[#A4ACB8] focus:border-[#173B8F]"
+                  className="w-full resize-none border border-line bg-surface px-3 py-2.5 text-xs text-ink-2 outline-none transition-colors placeholder:text-ink-muted focus:border-brand"
                 />
               </div>
             </div>
@@ -1932,7 +1834,7 @@ const CompanyIvaSection = ({
               variant="outline"
               onClick={() => setIsOpen(false)}
               disabled={saving}
-              className="border-[#D7DEE7] text-[#667386]"
+              className="border-line text-ink-2"
             >
               Cancelar
             </Button>
@@ -1941,7 +1843,7 @@ const CompanyIvaSection = ({
               type="button"
               onClick={handleSave}
               disabled={saving || loading}
-              className="bg-[#173B8F] text-white hover:bg-[#102F73]"
+              className="bg-brand text-on-brand hover:bg-brand-hover"
             >
               {saving ? (
                 <>
@@ -1975,6 +1877,7 @@ export default function ClientArea() {
   const [documents, setDocuments] = useState<ProjectDocument[]>([]);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [quotations, setQuotations] = useState<Quotation[]>([]);
+  const [quotationsAwaitingModira, setQuotationsAwaitingModira] = useState<Set<string>>(() => new Set());
   const [maintenanceContracts, setMaintenanceContracts] = useState<MaintenanceContract[]>([]);
   const [tickets, setTickets] = useState<SupportTicket[]>([]);
   const [projectChangeRequests, setProjectChangeRequests] = useState<ProjectChangeRequest[]>([]);
@@ -2019,30 +1922,16 @@ const [editForm, setEditForm] = useState({ nombre: "", telefono: "" });
 
       if (profileError) throw profileError;
 
-      let resolvedProfile = profileData as UserProfile | null;
-
-      if (!resolvedProfile) {
-        const fallbackName =
-          user.user_metadata?.nombre ||
-          user.user_metadata?.name ||
-          user.email?.split("@")[0] ||
-          "Usuario";
-
-        const { data: createdProfile, error: createProfileError } = await supabase
-          .from("profiles")
-          .insert({
-            id: user.id,
-            nombre: fallbackName,
-            rol: "user",
-            fecha_registro: new Date().toISOString(),
-            fecha_ultimo_login: new Date().toISOString(),
-          })
-          .select("id, company_id, nombre, empresa, telefono, fecha_registro, fecha_ultimo_login")
-          .single();
-
-        if (createProfileError) throw createProfileError;
-        resolvedProfile = createdProfile as UserProfile;
+      // El perfil lo crea el trigger handle_new_user en el alta; el
+      // cliente no puede (ni debe) insertarlo. Si no existe o la RLS no
+      // lo devuelve (cuenta no activa), se trata como error de carga.
+      if (!profileData) {
+        throw new Error(
+          "No se ha encontrado tu perfil de usuario. Contacta con soporte si el problema persiste."
+        );
       }
+
+      const resolvedProfile = profileData as UserProfile;
 
       setProfile(resolvedProfile);
       setEditForm({
@@ -2114,7 +2003,7 @@ if (deletionRequestError) {
         supabase
           .from("projects")
           .select(
-            "id, user_id, company_id, nombre, descripcion, estado, fecha_inicio, fecha_fin, change_requests_enabled, change_requests_deadline, created_at, updated_at"
+            "id, user_id, company_id, nombre, descripcion, estado, fecha_inicio, fecha_fin, change_requests_enabled, change_requests_deadline, closure_type, created_at, updated_at"
           )
           .eq("user_id", user.id)
           .order("created_at", { ascending: false }),
@@ -2179,6 +2068,7 @@ if (deletionRequestError) {
         supabase
           .from("maintenance_contracts")
           .select("id, user_id, company_id, nombre_plan, descripcion, precio, periodicidad, estado, fecha_inicio, fecha_fin, created_at, updated_at")
+          .eq("contract_kind", "maintenance") // 242: el hosting no es un mantenimiento
           .order("created_at", { ascending: false }),
         supabase
           .from("project_change_requests")
@@ -2215,7 +2105,34 @@ if (deletionRequestError) {
         console.error("[ClientArea] Error cargando presupuestos:", quotationsResult.error);
         warnings.push("presupuestos");
       } else {
-        setQuotations((quotationsResult.data || []) as Quotation[]);
+        const loadedQuotations = (quotationsResult.data || []) as Quotation[];
+        setQuotations(loadedQuotations);
+        // Un presupuesto «Pendiente» sobre el que el cliente ya pidió cambios
+        // queda en revisión (quotation_workflow_state.workflow_status =
+        // 'in_review'): ya no es una acción suya hasta que Modira presente la
+        // nueva versión, igual que en la página de Presupuestos.
+        const pendingIds = loadedQuotations
+          .filter((quotation) => (quotation.estado || "").trim().toLowerCase() === "pendiente")
+          .map((quotation) => quotation.id);
+        if (pendingIds.length > 0) {
+          const { data: workflowRows, error: workflowError } = await supabase
+            .from("quotation_workflow_state")
+            .select("quotation_id,workflow_status")
+            .in("quotation_id", pendingIds);
+          if (workflowError) {
+            console.error("[ClientArea] Error cargando el estado de los presupuestos:", workflowError);
+          } else {
+            setQuotationsAwaitingModira(
+              new Set(
+                (workflowRows || [])
+                  .filter((row: { workflow_status: string | null }) => row.workflow_status && row.workflow_status !== "presented")
+                  .map((row: { quotation_id: string }) => row.quotation_id)
+              )
+            );
+          }
+        } else {
+          setQuotationsAwaitingModira(new Set());
+        }
       }
 
       if (!pendingCompanyResult.error) {
@@ -2369,12 +2286,13 @@ if (deletionRequestError) {
   );
 
   // El dashboard muestra los estados que el cliente necesita conocer.
-  // "Entregado" queda fuera deliberadamente: se comporta como si no hubiera
-  // proyecto en el centro de control, aunque siga existiendo en la BD.
+  // "Entregado" (proyectos anteriores al ciclo de aceptación, 236) queda fuera
+  // deliberadamente: se comporta como si no hubiera proyecto en el centro de
+  // control, aunque siga existiendo en la BD.
   const dashboardProjects = useMemo(
     () =>
       projects.filter((project) =>
-        ["Pendiente", "Activo", "Pausado", "Completado"].includes(
+        ["Pendiente", "Activo", "Pausado", "Aprobación pendiente", "Aprobado", "En servicio", "Completado"].includes(
           normalizeStatus(project.estado)
         )
       ),
@@ -2498,6 +2416,7 @@ if (deletionRequestError) {
       projects.filter(
         (project) =>
           normalizeStatus(project.estado) === "Completado" &&
+          project.closure_type !== "cancelled" &&
           !invoices.some((invoice) => invoice.project_id === project.id)
       ),
     [projects, invoices]
@@ -2537,6 +2456,20 @@ if (deletionRequestError) {
         });
       });
 
+    projects
+      .filter((project) => normalizeStatus(project.estado) === "Aprobación pendiente")
+      .forEach((project) => {
+        actions.push({
+          id: `project-delivery-${project.id}`,
+          type: "project",
+          title: `Revisa la entrega de ${project.nombre}`,
+          description: "Tu proyecto está entregado. Revísalo y acéptalo, o indícanos si algo no funciona.",
+          label: "Revisar entrega",
+          href: "/area-cliente/proyectos",
+          createdAt: project.updated_at || project.created_at,
+        });
+      });
+
     completedProjectsWithoutInvoice.forEach((project) => {
       actions.push({
         id: `project-completed-${project.id}`,
@@ -2549,7 +2482,9 @@ if (deletionRequestError) {
       });
     });
 
-    pendingQuotations.forEach((quotation) => {
+    pendingQuotations
+      .filter((quotation) => !quotationsAwaitingModira.has(quotation.id))
+      .forEach((quotation) => {
       actions.push({
         id: `quotation-${quotation.id}`,
         type: "quotation",
@@ -2634,6 +2569,7 @@ if (deletionRequestError) {
     projects,
     completedProjectsWithoutInvoice,
     pendingQuotations,
+    quotationsAwaitingModira,
     pendingInvoices,
     projectChangeRequests,
     hasPendingCompanyRequest,
@@ -2755,10 +2691,12 @@ if (deletionRequestError) {
       return;
     }
     try {
-      const { error: updateError } = await supabase
-        .from("profiles")
-        .update({ nombre, telefono: telefono || null })
-        .eq("id", user.id);
+      // profiles no admite UPDATE directo: la única vía es la RPC
+      // update_own_profile (valida cuenta activa, longitud y formato).
+      const { error: updateError } = await supabase.rpc("update_own_profile", {
+        p_nombre: nombre,
+        p_telefono: telefono || null,
+      });
       if (updateError) throw updateError;
       toast.success("Perfil actualizado correctamente.");
       setIsEditDialogOpen(false);
@@ -2821,7 +2759,7 @@ const handleRequestAccountDeletion = async () => {
 
   if (authLoading || loading) {
     return (
-      <div className="min-h-screen bg-[#FBFCFE]">
+      <div className="min-h-screen bg-canvas">
         <ClientAreaSidebar
           isOpen={isSidebarOpen}
           onToggle={() => setIsSidebarOpen((current) => !current)}
@@ -2843,10 +2781,10 @@ const handleRequestAccountDeletion = async () => {
           }}
           onLogout={handleLogout}
         />
-        <div className="flex min-h-screen items-center justify-center pl-[62px] px-6 lg:pl-[62px]">
+        <div className="flex min-h-screen items-center justify-center px-6">
           <div className="text-center">
-            <Loader2 className="mx-auto mb-4 h-8 w-8 animate-spin text-[#173B8F]" />
-            <p className="text-sm text-[#667386]">Preparando tu área de cliente...</p>
+            <Loader2 className="mx-auto mb-4 h-8 w-8 animate-spin text-brand-ink" />
+            <p className="text-sm text-ink-2">Preparando tu área de cliente...</p>
           </div>
         </div>
       </div>
@@ -2856,7 +2794,7 @@ const handleRequestAccountDeletion = async () => {
   if (!user) return null;
 
   return (
-    <div className="min-h-screen bg-[#FBFCFE] text-[#26344A]">
+    <div className="min-h-screen bg-canvas text-ink">
       <ClientAreaSidebar
         isOpen={isSidebarOpen}
         onToggle={() => setIsSidebarOpen((current) => !current)}
@@ -2882,23 +2820,22 @@ const handleRequestAccountDeletion = async () => {
       <div
         className={[
           "min-h-screen transition-[margin] duration-200 ease-out",
-          isSidebarOpen ? "ml-[62px] lg:ml-[236px]" : "ml-[62px]",
+          "",
         ].join(" ")}
       >
 
-      {/* Accesos flotantes: deliberadamente pequeños y sin texto. */}
-      <ClientFloatingActions />
+      {/* Calendario y notificaciones: ahora en la barra superior (ClientShell) */}
 
-<main className="mx-auto max-w-[1380px] px-5 pb-20 pt-10 sm:px-8 lg:px-12">
+<div className="m-page mx-auto w-full max-w-[1320px] px-4 pb-10 pt-6 sm:px-6 sm:pt-8 lg:px-10 lg:pb-16 lg:pt-10">
           {error && (
-          <div className="mb-7 flex items-center gap-3 border-b border-red-200 bg-red-50/70 px-4 py-3 text-sm text-red-700">
+          <div className="mb-7 flex items-center gap-3 border-b border-danger-line bg-danger-bg/70 px-4 py-3 text-sm text-danger">
             <AlertCircle className="h-4 w-4 shrink-0" />
             <span>{error}</span>
           </div>
         )}
 
         {sectionWarnings.length > 0 && !error && (
-          <div className="mb-7 flex items-center gap-3 border-b border-[#E9E0C8] bg-[#FFFDF6] px-4 py-3 text-xs text-[#766A4A]">
+          <div className="mb-7 flex items-center gap-3 border-b border-line bg-warning-bg px-4 py-3 text-xs text-ink-2">
             <AlertTriangle className="h-4 w-4 shrink-0" />
             <span>Algunos apartados están temporalmente disponibles de forma limitada.</span>
           </div>
@@ -2907,25 +2844,166 @@ const handleRequestAccountDeletion = async () => {
         {/* ------------------------------------------------------------
             CABECERA
         ------------------------------------------------------------ */}
-        <section className="mb-8 border-b border-[#E6EAF0] pb-8">
+        <section className="mb-6 sm:mb-8">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#7C8797]">
+              <p className="mb-1 m-mono text-ink-muted">
                 Área de Cliente
               </p>
-              <h1 className="text-2xl font-semibold tracking-tight text-[#182A45] sm:text-3xl">
+              <h1 className="m-page-title">
                 {greeting}, {profile?.nombre || 'bienvenido'}
               </h1>
-              <p className="mt-1.5 max-w-2xl text-sm text-[#718096]">
+              <p className="mt-1.5 max-w-2xl text-sm text-ink-muted">
                 Aquí tienes una visión clara del estado de tus proyectos y de cualquier asunto que requiera tu atención.
               </p>
             </div>
             <div className="hidden text-right sm:block">
-              <p className="text-[10px] font-medium uppercase tracking-[0.15em] text-[#A0A8B4]">Empresa</p>
-              <p className="mt-1 text-sm font-medium text-[#465267]">{company?.company_name || 'Sin empresa asociada'}</p>
+              <p className="m-mono text-ink-muted">Empresa</p>
+              <p className="mt-1 text-sm font-medium text-ink-2">{company?.company_name || 'Sin empresa asociada'}</p>
             </div>
           </div>
         </section>
+
+        {/* Entregas pendientes de revisar: lo primero que hay que atender (Fase 3). */}
+        <PendingDeliveries className="mb-10" onChanged={() => void fetchDashboard()} />
+
+        {/* ------------------------------------------------------------
+            RESUMEN — cuatro indicadores ligeros.
+        ------------------------------------------------------------ */}
+        <StatGrid
+          label="Resumen"
+          className="mb-10"
+          items={[
+            {
+              label: "Proyectos en curso",
+              value: operationalProjects.length,
+              detail: projectSummaryDetail,
+              lead: true,
+              onClick: () => setLocation("/area-cliente/proyectos"),
+              actionLabel: `Proyectos en curso: ${operationalProjects.length}. Ver proyectos`,
+            },
+            {
+              label: "Planes de mantenimiento",
+              value: contractedMaintenanceContracts.length,
+              detail: maintenancePlanNames.length
+                ? maintenancePlanNames.slice(0, 2).join(" · ")
+                : "Ninguno contratado",
+              onClick: () => setLocation("/area-cliente/mantenimiento"),
+              actionLabel: `Planes de mantenimiento: ${contractedMaintenanceContracts.length}. Ver mantenimiento`,
+            },
+            {
+              label: "Presupuestos pendientes",
+              value: pendingQuotations.length,
+              detail: pendingQuotations.length === 1 ? "Pendiente de respuesta" : "Pendientes de respuesta",
+              tone: pendingQuotations.length > 0 ? "warning" : "default",
+              onClick: () => setLocation("/area-cliente/presupuestos"),
+              actionLabel: `Presupuestos pendientes: ${pendingQuotations.length}. Ver presupuestos`,
+            },
+            {
+              label: "Facturación pendiente",
+              value: pendingInvoices.length ? outstandingAmount : 0,
+              format: pendingInvoices.length ? formatCurrency : undefined,
+              detail: pendingInvoices.length
+                ? `${pendingInvoices.length} ${pendingInvoices.length === 1 ? "factura" : "facturas"} por pagar`
+                : "Todo al día",
+              tone: pendingInvoices.length > 0 ? "warning" : "default",
+              onClick: () => setLocation("/area-cliente/facturacion"),
+              actionLabel: pendingInvoices.length
+                ? `Facturación pendiente: ${formatCurrency(outstandingAmount)} en ${pendingInvoices.length} facturas. Ver facturación`
+                : "Facturación al día. Ver facturación",
+            },
+          ]}
+        />
+
+        <div className="mb-10 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_380px]">
+          {/* ------------------------------------------------------------
+            ACCIONES PENDIENTES
+        ------------------------------------------------------------ */}
+        <section id="acciones" className="min-w-0">
+          <SectionTitle
+            eyebrow="Atención"
+            title="Acciones pendientes"
+            action={
+              pendingActions.length > 0 ? (
+                <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-brand px-2 text-xs font-semibold text-on-brand">
+                  {pendingActions.length > 99 ? "99+" : pendingActions.length}
+                </span>
+              ) : undefined
+            }
+          />
+
+          {pendingActions.length === 0 ? (
+            <div className="rounded-2xl border border-line-subtle bg-surface p-5">
+              <div className="flex items-center gap-3">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-success-bg text-success">
+                  <Check className="h-4 w-4" />
+                </div>
+                <div>
+                  <p className="text-sm font-medium text-ink">No tienes acciones pendientes</p>
+                  <p className="mt-0.5 text-xs text-ink-muted">Todo está al día. Aquí aparecerán los asuntos que requieran seguimiento hasta que queden resueltos.</p>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <ScrollableList
+              total={pendingActions.length}
+              label="Acciones pendientes"
+              className="m-reveal overflow-hidden rounded-2xl border border-line-subtle bg-surface"
+              listClassName="divide-y divide-line-subtle"
+            >
+              {pendingActions.map((action) => (
+                <button
+                  key={action.id}
+                  type="button"
+                  onClick={() => {
+                    if (action.href?.startsWith('#')) {
+                      document.getElementById(action.href.slice(1))?.scrollIntoView({ behavior: 'smooth' });
+                    } else if (action.href) {
+                      setLocation(action.href);
+                    }
+                  }}
+                  className="group flex w-full items-center gap-4 px-3 py-4 text-left transition hover:bg-surface sm:px-4"
+                >
+                  <div
+                    className={[
+                      'flex h-9 w-9 shrink-0 items-center justify-center rounded-full',
+                      action.type === 'ticket' ? 'bg-surface-3 text-brand-ink' :
+                        action.type === 'project' ? 'bg-surface-3 text-ink-2' :
+                          action.type === 'quotation' ? 'bg-plum-bg text-plum' :
+                            action.type === 'invoice' ? 'bg-danger-bg text-danger' :
+                              action.type === 'project_change' ? 'bg-warning-bg text-warning' :
+                                action.type === 'company' ? 'bg-surface-2 text-brand-ink' :
+                                  action.type === 'account' ? 'bg-danger-bg text-danger' :
+                                    'bg-surface-3 text-success',
+                    ].join(' ')}
+                  >
+                    {action.type === 'ticket' ? <Wrench className="h-4 w-4" strokeWidth={1.7} /> :
+                      action.type === 'project' ? <BriefcaseBusiness className="h-4 w-4" strokeWidth={1.7} /> :
+                        action.type === 'quotation' ? <FileText className="h-4 w-4" strokeWidth={1.7} /> :
+                          action.type === 'invoice' ? <Receipt className="h-4 w-4" strokeWidth={1.7} /> :
+                            action.type === 'project_change' ? <ClipboardList className="h-4 w-4" strokeWidth={1.7} /> :
+                              action.type === 'company' ? <Building2 className="h-4 w-4" strokeWidth={1.7} /> :
+                                action.type === 'account' ? <Trash2 className="h-4 w-4" strokeWidth={1.7} /> :
+                                  <Check className="h-4 w-4" strokeWidth={1.8} />}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-medium text-ink">{action.title}</p>
+                    <p className="mt-0.5 text-xs leading-5 text-ink-muted">{action.description}</p>
+                  </div>
+                  <span className="hidden m-mono text-brand-ink sm:block">
+                    {action.label}
+                  </span>
+                  <ArrowRight className="h-4 w-4 shrink-0 text-ink-muted transition group-hover:translate-x-0.5 group-hover:text-brand-ink" />
+                </button>
+              ))}
+            </ScrollableList>
+          )}
+        </section>
+          <aside aria-label="Tu plan de mantenimiento" className="min-w-0">
+            <p className="m-mono mb-3 text-ink-muted">Tu plan</p>
+            <CareCard />
+          </aside>
+        </div>
 
         {/* ------------------------------------------------------------
             PROYECTOS — elemento principal del dashboard.
@@ -2934,14 +3012,28 @@ const handleRequestAccountDeletion = async () => {
         ------------------------------------------------------------ */}
         {dashboardProjects.length > 0 && (
           <div className="mb-10">
+            <div className="mb-4 flex items-end justify-between gap-3">
+              <div>
+                <p className="m-mono text-ink-muted">Seguimiento</p>
+                <h2 className="m-h2 mt-1 text-ink">Tus proyectos</h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLocation('/area-cliente/proyectos')}
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold text-brand-ink hover:bg-brand-soft"
+              >
+                Ver todos
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
             
 
-            <div className="space-y-8">
+            <div className="m-reveal space-y-4">
               {dashboardProjects.map((project) => {
                 const projectStatus = normalizeStatus(project.estado);
                 const projectMilestones = milestonesByProject.get(project.id) || [];
                 const progress =
-                  projectStatus === "Completado"
+                  ["Aprobación pendiente", "Aprobado", "En servicio", "Completado"].includes(projectStatus)
                     ? 100
                     : progressByProject[project.id]?.progress_percentage ?? 0;
                 const completed =
@@ -2954,28 +3046,28 @@ const handleRequestAccountDeletion = async () => {
 
                 if (projectStatus === "Pendiente") {
                   return (
-                    <article key={project.id} className="border-y border-[#E3E8EE] bg-white/25">
-                      <div className="flex flex-col gap-5 px-2 py-6 sm:flex-row sm:items-center sm:justify-between sm:px-4">
+                    <article key={project.id} className="rounded-2xl border border-line-subtle bg-surface">
+                      <div className="flex flex-col gap-5 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
                         <div className="min-w-0">
                           <div className="mb-2 flex flex-wrap items-center gap-2.5">
-                            <span className="rounded-full border border-[#DDE3EB] bg-[#F7F8FA] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-[#6E7A8C]">
+                            <span className="rounded-full border border-line-subtle bg-surface-2 px-2.5 py-1 m-mono text-ink-2">
                               Pendiente
                             </span>
-                            <span className="text-[10px] font-medium uppercase tracking-[0.1em] text-[#9AA3AF]">
+                            <span className="m-mono text-ink-muted">
                               Próximamente
                             </span>
                           </div>
-                          <h3 className="text-lg font-semibold tracking-tight text-[#26364D] sm:text-xl">
+                          <h3 className="text-lg font-semibold tracking-tight text-ink sm:text-xl">
                             {project.nombre}
                           </h3>
-                          <p className="mt-1.5 max-w-2xl text-xs leading-5 text-[#7C8797]">
+                          <p className="mt-1.5 max-w-2xl text-xs leading-5 text-ink-muted">
                             Tu proyecto está pendiente de inicio. Cuando Modira lo active, aquí podrás seguir su progreso y sus hitos.
                           </p>
                         </div>
                         <button
                           type="button"
                           onClick={() => setLocation('/area-cliente/proyectos')}
-                          className="flex shrink-0 items-center gap-1.5 text-xs font-medium text-[#173B8F]"
+                          className="flex shrink-0 items-center gap-1.5 text-xs font-medium text-brand-ink"
                         >
                           Ver proyecto
                           <ArrowRight className="h-3.5 w-3.5" />
@@ -2988,34 +3080,40 @@ const handleRequestAccountDeletion = async () => {
                 const progressTone = projectStatus === "Pausado" ? "paused" : "active";
 
                 return (
-                  <article key={project.id} className="border-y border-[#E3E8EE] bg-white/25">
-                    <div className="px-2 py-6 sm:px-4 sm:py-7">
+                  <article key={project.id} className="rounded-2xl border border-line-subtle bg-surface">
+                    <div className="p-5 sm:p-6">
                       <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                         <div className="min-w-0">
                           <div className="mb-2 flex flex-wrap items-center gap-2.5">
                             <span
                               className={[
-                                "rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.08em]",
-                                projectStatus === "Pausado"
-                                  ? "border-amber-200 bg-amber-50 text-amber-700"
-                                  : projectStatus === "Completado"
-                                    ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                                    : "border-[#D5E0F5] bg-[#F5F8FF] text-[#173B8F]",
+                                "rounded-full border px-2.5 py-1 m-mono",
+                                projectStatus === "Pausado" || projectStatus === "Aprobación pendiente"
+                                  ? "border-warning-line bg-warning-bg text-warning"
+                                  : ["Completado", "Aprobado", "En servicio"].includes(projectStatus)
+                                    ? "border-success-line bg-success-bg text-success"
+                                    : "border-line-subtle bg-brand-soft text-brand-ink",
                               ].join(" ")}
                             >
-                              {projectStatus}
+                              {projectStatus === "Activo"
+                                ? "En curso"
+                                : projectStatus === "Aprobación pendiente"
+                                  ? "Pendiente de tu aprobación"
+                                  : projectStatus === "Completado" && project.closure_type === "cancelled"
+                                    ? "Cancelado"
+                                    : projectStatus}
                             </span>
-                            {projectStatus !== "Completado" && (
-                              <span className="text-[10px] font-medium uppercase tracking-[0.1em] text-[#909AA8]">
+                            {["Activo", "Pausado"].includes(projectStatus) && (
+                              <span className="m-mono text-ink-muted">
                                 Fase · {phase}
                               </span>
                             )}
                           </div>
-                          <h3 className="text-lg font-semibold tracking-tight text-[#1F3047] sm:text-xl">
+                          <h3 className="text-lg font-semibold tracking-tight text-ink sm:text-xl">
                             {project.nombre}
                           </h3>
                           {project.descripcion && (
-                            <p className="mt-1.5 max-w-2xl text-xs leading-5 text-[#788495]">
+                            <p className="mt-1.5 max-w-2xl text-xs leading-5 text-ink-muted">
                               {project.descripcion}
                             </p>
                           )}
@@ -3023,7 +3121,7 @@ const handleRequestAccountDeletion = async () => {
                         <button
                           type="button"
                           onClick={() => setLocation('/area-cliente/proyectos')}
-                          className="flex shrink-0 items-center gap-1.5 text-xs font-medium text-[#173B8F]"
+                          className="flex shrink-0 items-center gap-1.5 text-xs font-medium text-brand-ink"
                         >
                           Ver proyecto
                           <ArrowRight className="h-3.5 w-3.5" />
@@ -3042,32 +3140,32 @@ const handleRequestAccountDeletion = async () => {
   />
 </div>
 
-                        <div className="border-l-0 border-[#E7EBF0] pt-1 lg:border-l lg:pl-6">
+                        <div className="border-l-0 border-line-subtle pt-1 lg:border-l lg:pl-6">
   {projectStatus === "Pausado" ? (
     <>
-      <p className="text-[10px] font-semibold uppercase tracking-[0.13em] text-amber-700">
+      <p className="m-mono text-warning">
         Estado
       </p>
 
-      <p className="mt-2 text-sm font-semibold text-[#2D3B50]">
+      <p className="mt-2 text-sm font-semibold text-ink">
         Proyecto pausado
       </p>
 
-      <p className="mt-1 text-xs leading-5 text-[#7D8898]">
+      <p className="mt-1 text-xs leading-5 text-ink-muted">
         El progreso se conserva hasta que el proyecto vuelva a estar activo.
       </p>
     </>
   ) : projectStatus === "Completado" ? (
     <>
-      <p className="text-[10px] font-semibold uppercase tracking-[0.13em] text-emerald-700">
+      <p className="m-mono text-success">
         Estado
       </p>
 
-      <p className="mt-2 text-sm font-semibold text-[#2D3B50]">
+      <p className="mt-2 text-sm font-semibold text-ink">
         Proyecto completado
       </p>
 
-      <p className="mt-1 text-xs leading-5 text-[#7D8898]">
+      <p className="mt-1 text-xs leading-5 text-ink-muted">
         Todos los hitos del proyecto están completados.
       </p>
     </>
@@ -3075,44 +3173,46 @@ const handleRequestAccountDeletion = async () => {
     <>
       <div className="flex items-center gap-2">
         <CalendarDays
-          className="h-4 w-4 text-[#7E8998]"
+          className="h-4 w-4 text-ink-muted"
           strokeWidth={1.7}
         />
 
-        <p className="text-[10px] font-semibold uppercase tracking-[0.13em] text-[#8993A2]">
+        <p className="m-mono text-ink-muted">
           Próximo hito
         </p>
       </div>
 
       {nextMilestone ? (
         <>
-          <p className="mt-2 text-sm font-semibold text-[#2D3B50]">
+          <p className="mt-2 text-sm font-semibold text-ink">
             {nextMilestone.nombre}
           </p>
 
-          <p className="mt-1 text-xs text-[#7D8898]">
+          <p className="mt-1 text-xs text-ink-muted">
             {formatDate(nextMilestone.fecha_prevista)}
           </p>
         </>
       ) : projectMilestones.length ? (
-        <p className="mt-2 text-xs leading-5 text-[#7D8898]">
+        <p className="mt-2 text-xs leading-5 text-ink-muted">
           Todos los hitos definidos están completados.
         </p>
       ) : (
-        <p className="mt-2 text-xs leading-5 text-[#7D8898]">
+        <p className="mt-2 text-xs leading-5 text-ink-muted">
           Aún no hay un próximo hito definido.
         </p>
       )}
     </>
   )}
 
-  {/* ----------------------------------------------------------
+  
+
+        {/* ----------------------------------------------------------
     HITOS COMPLETADOS
     ---------------------------------------------------------- */}
 
 {projectStatus !== "Completado" && (
   <div className="mt-5 flex items-center gap-2">
-    <p className="text-xs font-medium text-[#667386]">
+    <p className="text-xs font-medium text-ink-2">
       {completed} de {total} hitos completados
     </p>
   </div>
@@ -3129,202 +3229,36 @@ const handleRequestAccountDeletion = async () => {
         )}
 
         {/* ------------------------------------------------------------
-            RESUMEN — cuatro indicadores ligeros.
-        ------------------------------------------------------------ */}
-        <section className="mb-10 grid grid-cols-2 divide-x divide-y divide-[#E5E9EF] border-y border-[#E5E9EF] bg-white/40 lg:grid-cols-4 lg:divide-y-0">
-          {[
-            {
-              label: "Proyectos en curso",
-              value: operationalProjects.length,
-              detail: projectSummaryDetail,
-              icon: BriefcaseBusiness,
-              href: "/area-cliente/proyectos",
-              active: operationalProjects.length > 0,
-            },
-            {
-              label: "Planes de mantenimiento",
-              value: contractedMaintenanceContracts.length,
-              detail: maintenancePlanNames.length
-                ? maintenancePlanNames.slice(0, 2).join(" · ")
-                : "Ninguno",
-              icon: ClipboardList,
-              href: "/area-cliente/mantenimiento",
-              active: contractedMaintenanceContracts.length > 0,
-            },
-            {
-              label: "Presupuestos pendientes",
-              value: pendingQuotations.length,
-              detail: pendingQuotations.length === 1 ? "Pendiente de respuesta" : "Pendientes de respuesta",
-              icon: FileText,
-              href: "/area-cliente/presupuestos",
-              active: pendingQuotations.length > 0,
-            },
-            {
-              label: "Facturación pendiente",
-              value: pendingInvoices.length,
-              detail: pendingInvoices.length ? formatCurrency(outstandingAmount) : "Todo al día",
-              icon: Receipt,
-              href: "/area-cliente/facturacion",
-              active: pendingInvoices.length > 0,
-            },
-          ].map((item) => {
-            const Icon = item.icon;
-            return (
-              <button
-                key={item.label}
-                type="button"
-                onClick={() => setLocation(item.href)}
-                className={[
-                  "group min-h-[116px] px-5 py-5 text-left transition sm:px-7",
-                  item.active
-                    ? "bg-[#173B8F] text-white hover:bg-[#102A66]"
-                    : "bg-white/50 text-[#1E2D43] hover:bg-white",
-                ].join(" ")}
-              >
-                <div className="flex h-full items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className={[
-                      "text-[10px] font-semibold uppercase tracking-[0.13em]",
-                      item.active ? "text-white/75" : "text-[#8A95A4]",
-                    ].join(" ")}>
-                      {item.label}
-                    </p>
-                    <p className={[
-                      "mt-2 text-2xl font-semibold tracking-tight",
-                      item.active ? "text-white" : "text-[#1E2D43]",
-                    ].join(" ")}>
-                      {item.value}
-                    </p>
-                    <p className={[
-                      "mt-0.5 truncate text-xs",
-                      item.active ? "text-white/80" : "text-[#8A95A4]",
-                    ].join(" ")}>
-                      {item.detail}
-                    </p>
-                  </div>
-                  <Icon
-                    className={[
-                      "mt-0.5 h-4 w-4 shrink-0",
-                      item.active ? "text-white/80" : "text-[#A1AAB7] group-hover:text-[#173B8F]",
-                    ].join(" ")}
-                    strokeWidth={1.7}
-                  />
-                </div>
-              </button>
-            );
-          })}
-        </section>
-
-        {/* ------------------------------------------------------------
-            ACCIONES PENDIENTES
-        ------------------------------------------------------------ */}
-        <section id="acciones" className="mb-10">
-          <SectionTitle
-            eyebrow="Atención"
-            title="Acciones pendientes"
-            action={
-              pendingActions.length > 0 ? (
-                <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-[#173B8F] px-2 text-[10px] font-semibold text-white">
-                  {pendingActions.length > 99 ? "99+" : pendingActions.length}
-                </span>
-              ) : undefined
-            }
-          />
-
-          {pendingActions.length === 0 ? (
-            <div className="border-y border-[#E7EBF0] py-6">
-              <div className="flex items-center gap-3">
-                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#F1F7F2] text-[#5E9470]">
-                  <Check className="h-4 w-4" />
-                </div>
-                <div>
-                  <p className="text-sm font-medium text-[#344156]">No tienes acciones pendientes</p>
-                  <p className="mt-0.5 text-xs text-[#8993A2]">Todo está al día. Aquí aparecerán los asuntos que requieran seguimiento hasta que queden resueltos.</p>
-                </div>
-              </div>
-            </div>
-          ) : (
-            <div className="divide-y divide-[#E7EBF0] border-y border-[#E7EBF0] bg-white/35">
-              {pendingActions.map((action) => (
-                <button
-                  key={action.id}
-                  type="button"
-                  onClick={() => {
-                    if (action.href?.startsWith('#')) {
-                      document.getElementById(action.href.slice(1))?.scrollIntoView({ behavior: 'smooth' });
-                    } else if (action.href) {
-                      setLocation(action.href);
-                    }
-                  }}
-                  className="group flex w-full items-center gap-4 px-3 py-4 text-left transition hover:bg-white sm:px-4"
-                >
-                  <div
-                    className={[
-                      'flex h-9 w-9 shrink-0 items-center justify-center rounded-full',
-                      action.type === 'ticket' ? 'bg-[#F2F5FB] text-[#173B8F]' :
-                        action.type === 'project' ? 'bg-[#F5F5F2] text-[#6E705E]' :
-                          action.type === 'quotation' ? 'bg-[#F5F2FA] text-[#6B5A8E]' :
-                            action.type === 'invoice' ? 'bg-[#FBF2F2] text-[#9E5555]' :
-                              action.type === 'project_change' ? 'bg-[#FBF7ED] text-[#9A7130]' :
-                                action.type === 'company' ? 'bg-[#F3F6FC] text-[#173B8F]' :
-                                  action.type === 'account' ? 'bg-[#FBF2F2] text-[#9E5555]' :
-                                    'bg-[#F1F7F2] text-[#5E9470]',
-                    ].join(' ')}
-                  >
-                    {action.type === 'ticket' ? <Wrench className="h-4 w-4" strokeWidth={1.7} /> :
-                      action.type === 'project' ? <BriefcaseBusiness className="h-4 w-4" strokeWidth={1.7} /> :
-                        action.type === 'quotation' ? <FileText className="h-4 w-4" strokeWidth={1.7} /> :
-                          action.type === 'invoice' ? <Receipt className="h-4 w-4" strokeWidth={1.7} /> :
-                            action.type === 'project_change' ? <ClipboardList className="h-4 w-4" strokeWidth={1.7} /> :
-                              action.type === 'company' ? <Building2 className="h-4 w-4" strokeWidth={1.7} /> :
-                                action.type === 'account' ? <Trash2 className="h-4 w-4" strokeWidth={1.7} /> :
-                                  <Check className="h-4 w-4" strokeWidth={1.8} />}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium text-[#2F3D52]">{action.title}</p>
-                    <p className="mt-0.5 text-xs leading-5 text-[#8792A3]">{action.description}</p>
-                  </div>
-                  <span className="hidden text-[10px] font-semibold uppercase tracking-[0.1em] text-[#173B8F] sm:block">
-                    {action.label}
-                  </span>
-                  <ArrowRight className="h-4 w-4 shrink-0 text-[#A2ABB8] transition group-hover:translate-x-0.5 group-hover:text-[#173B8F]" />
-                </button>
-              ))}
-            </div>
-          )}
-        </section>
-
-        {/* ------------------------------------------------------------
             NOVEDADES + DOCUMENTOS
             2/3 izquierda · 1/3 derecha. Facturación ya vive en el resumen.
         ------------------------------------------------------------ */}
-        <section className="mb-14 grid gap-10 xl:grid-cols-[minmax(0,2fr)_minmax(300px,1fr)] xl:divide-x xl:divide-[#E2E7ED]">
-          <div className="min-w-0 xl:pr-10">
+        <section className="mb-6 grid gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(300px,1fr)]">
+          <div className="min-w-0">
             <SectionTitle eyebrow="Actualidad" title="Últimas novedades" />
             {visibleUpdates.length === 0 ? (
-              <div className="border-y border-[#E7EBF0] py-7">
-                <p className="text-sm font-medium text-[#445166]">No hay novedades nuevas desde tu última conexión.</p>
-                <p className="mt-1 text-xs text-[#8993A2]">Cuando Modira publique una actualización, aparecerá aquí.</p>
+              <div className="rounded-2xl border border-line-subtle bg-surface p-5">
+                <p className="text-sm font-medium text-ink-2">No hay novedades nuevas desde tu última conexión.</p>
+                <p className="mt-1 text-xs text-ink-muted">Cuando Modira publique una actualización, aparecerá aquí.</p>
               </div>
             ) : (
-              <div className="relative max-h-[360px] overflow-y-auto border-y border-[#E7EBF0] py-2 pr-2">
-                <div className="absolute bottom-5 left-[7px] top-5 w-px bg-[#E0E5EB]" />
-                <div className="divide-y divide-[#EEF1F5]">
+              <div className="relative max-h-[360px] overflow-y-auto rounded-2xl border border-line-subtle bg-surface px-4 py-2">
+                <div className="absolute bottom-5 left-[23px] top-5 w-px bg-line-subtle" />
+                <div className="divide-y divide-divider">
                   {visibleUpdates.map((update) => (
                     <article key={update.id} className="relative py-5 pl-7">
-                      <span className="absolute left-0 top-[26px] h-[15px] w-[15px] rounded-full border-4 border-[#FBFCFE] bg-[#173B8F] shadow-[0_0_0_1px_#D8DEE6]" />
+                      <span className="absolute left-0 top-[26px] h-[15px] w-[15px] rounded-full border-4 border-surface bg-brand" />
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                        <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#7E8998]">
+                        <span className="m-mono text-ink-muted">
                           {formatCompactDate(update.created_at)}
                         </span>
                         {projectById.get(update.project_id)?.nombre && (
-                          <span className="text-[10px] text-[#A0A8B4]">
+                          <span className="text-xs text-ink-muted">
                             {projectById.get(update.project_id)?.nombre}
                           </span>
                         )}
                       </div>
-                      <h3 className="mt-1.5 text-sm font-semibold text-[#334157]">{update.titulo}</h3>
-                      <p className="mt-1 text-xs leading-5 text-[#778395]">{update.contenido}</p>
+                      <h3 className="mt-1.5 text-sm font-semibold text-ink">{update.titulo}</h3>
+                      <p className="mt-1 text-xs leading-5 text-ink-muted">{update.contenido}</p>
                     </article>
                   ))}
                 </div>
@@ -3336,32 +3270,32 @@ const handleRequestAccountDeletion = async () => {
             <SectionTitle
               eyebrow="Archivos"
               title="Documentos recientes"
-              action={<FileText className="h-4 w-4 text-[#8A95A4]" strokeWidth={1.7} />}
+              action={<FileText className="h-4 w-4 text-ink-muted" strokeWidth={1.7} />}
             />
             {recentDocuments.length === 0 ? (
-              <div className="border-y border-[#E7EBF0] py-7">
-                <p className="text-xs text-[#8993A2]">No hay documentos disponibles todavía.</p>
+              <div className="rounded-2xl border border-line-subtle bg-surface p-5">
+                <p className="text-xs text-ink-muted">No hay documentos disponibles todavía.</p>
               </div>
             ) : (
-              <div className="border-y border-[#E7EBF0]">
-                <div className="divide-y divide-[#EEF1F5]">
+              <div className="overflow-hidden rounded-2xl border border-line-subtle bg-surface">
+                <div className="divide-y divide-divider">
                   {recentDocuments.map((document) => (
                     <button
                       key={document.id}
                       type="button"
                       onClick={() => handleOpenDocument(document)}
-                      className="group flex w-full items-center gap-3 py-3 text-left transition hover:bg-white"
+                      className="group flex w-full items-center gap-3 py-3 text-left transition hover:bg-surface"
                     >
-                      <FileText className="h-4 w-4 shrink-0 text-[#8A95A4] group-hover:text-[#173B8F]" strokeWidth={1.7} />
+                      <FileText className="h-4 w-4 shrink-0 text-ink-muted group-hover:text-brand-ink" strokeWidth={1.7} />
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-xs font-medium text-[#445166]">{document.file_name}</span>
+                        <span className="block truncate text-xs font-medium text-ink-2">{document.file_name}</span>
                         <span className="mt-1 flex flex-wrap items-center gap-2">
-                          <span className="text-[10px] text-[#9AA4B2]">{formatCompactDate(document.created_at)}</span>
-                          <span className="text-[10px] text-[#D0D5DD]">·</span>
-                          <span className="text-[10px] font-medium text-[#173B8F]">{document.reference}</span>
+                          <span className="text-xs text-ink-muted">{formatCompactDate(document.created_at)}</span>
+                          <span className="text-xs text-ink-faint">·</span>
+                          <span className="text-xs font-medium text-brand-ink">{document.reference}</span>
                         </span>
                       </span>
-                      <ExternalLink className="h-3.5 w-3.5 shrink-0 text-[#A4ADB9]" strokeWidth={1.6} />
+                      <ExternalLink className="h-3.5 w-3.5 shrink-0 text-ink-muted" strokeWidth={1.6} />
                     </button>
                   ))}
                 </div>
@@ -3370,7 +3304,7 @@ const handleRequestAccountDeletion = async () => {
             <button
               type="button"
               onClick={() => setLocation('/area-cliente/documentos')}
-              className="mt-3 flex items-center gap-1 text-[11px] font-medium text-[#173B8F]"
+              className="mt-3 flex items-center gap-1 text-xs font-medium text-brand-ink"
             >
               Ver documentos
               <ArrowRight className="h-3.5 w-3.5" />
@@ -3378,10 +3312,12 @@ const handleRequestAccountDeletion = async () => {
           </div>
         </section>
 
+        <RecentActivity className="mb-10" />
+
         {/* ------------------------------------------------------------
             MI CUENTA — conservado, pero mucho más ligero visualmente.
         ------------------------------------------------------------ */}
-        <section id="perfil" className="mt-16 mb-10 scroll-mt-8">
+        <section id="perfil" className="mt-14 mb-10 scroll-mt-24">
           <SectionTitle
             eyebrow="Cuenta"
             title="Mi cuenta"
@@ -3391,23 +3327,23 @@ const handleRequestAccountDeletion = async () => {
       DATOS PERSONALES + DATOS FISCALES
       50% / 50% en escritorio · apilado en móvil
   ------------------------------------------------------------ */}
-  <div className="grid gap-0 border-y border-[#E7EBF0] lg:grid-cols-2">
+  <div className="grid gap-0 overflow-hidden rounded-2xl border border-line-subtle bg-surface lg:grid-cols-2">
 
     {/* ----------------------------------------------------------
         IZQUIERDA — DATOS PERSONALES
     ---------------------------------------------------------- */}
-    <div className="min-w-0 py-6 lg:pr-8">
+    <div className="min-w-0 p-5 sm:p-6">
   <div className="flex items-start justify-between gap-4">
     <div className="min-w-0">
-      <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#8792A3]">
+      <p className="m-mono text-ink-muted">
         Perfil
       </p>
 
-      <h3 className="mt-1 text-sm font-semibold text-[#344156]">
+      <h3 className="mt-1 text-sm font-semibold text-ink">
         Datos personales
       </h3>
 
-      <p className="mt-1 text-xs leading-5 text-[#8993A2]">
+      <p className="mt-1 text-xs leading-5 text-ink-muted">
         Información asociada a tu cuenta de acceso a Modira.
       </p>
     </div>
@@ -3420,7 +3356,7 @@ const handleRequestAccountDeletion = async () => {
         <Button
           type="button"
           variant="outline"
-          className="h-9 min-w-[120px] shrink-0 justify-center border-[#D7DEE7] bg-white px-3 text-[11px] font-semibold text-[#667386] transition-colors hover:border-[#173B8F] hover:bg-[#173B8F] hover:text-white"
+          className="h-9 min-w-[120px] shrink-0 justify-center border-line bg-surface px-3 text-xs font-semibold text-ink-2 transition-colors hover:border-brand hover:bg-brand hover:text-on-brand"
         >
           <Edit2 className="mr-1.5 h-3.5 w-3.5" />
           Editar
@@ -3471,16 +3407,16 @@ const handleRequestAccountDeletion = async () => {
             />
           </div>
 
-          <div className="border-t border-[#E8ECF2] pt-4">
-            <p className="text-xs font-semibold text-[#52627A]">
+          <div className="border-t border-line-subtle pt-4">
+            <p className="text-xs font-semibold text-ink-2">
               Empresa
             </p>
 
-            <p className="mt-1 text-sm font-medium text-[#26344A]">
+            <p className="mt-1 text-sm font-medium text-ink">
               {company?.company_name || "Sin definir"}
             </p>
 
-            <p className="mt-1 text-xs text-[#8792A3]">
+            <p className="mt-1 text-xs text-ink-muted">
               La empresa asociada se gestiona mediante el flujo seguro
               de Modira.
             </p>
@@ -3512,52 +3448,52 @@ const handleRequestAccountDeletion = async () => {
       {profile && (
         <div className="mt-5 space-y-5">
           <div>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.13em] text-[#9AA3AF]">
+            <p className="m-mono text-ink-muted">
               Nombre
             </p>
 
-            <p className="mt-1 text-xs font-medium text-[#445166]">
+            <p className="mt-1 text-xs font-medium text-ink-2">
               {profile.nombre}
             </p>
           </div>
 
           <div>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.13em] text-[#9AA3AF]">
+            <p className="m-mono text-ink-muted">
               Correo
             </p>
 
-            <p className="mt-1 truncate text-xs font-medium text-[#445166]">
+            <p className="mt-1 truncate text-xs font-medium text-ink-2">
               {user.email}
             </p>
           </div>
 
           <div>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.13em] text-[#9AA3AF]">
+            <p className="m-mono text-ink-muted">
               Empresa asociada
             </p>
 
-            <p className="mt-1 text-xs font-medium text-[#445166]">
+            <p className="mt-1 text-xs font-medium text-ink-2">
               {company?.company_name || "Sin definir"}
             </p>
           </div>
 
           <div>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.13em] text-[#9AA3AF]">
+            <p className="m-mono text-ink-muted">
               Registro
             </p>
 
-            <p className="mt-1 text-xs font-medium text-[#445166]">
+            <p className="mt-1 text-xs font-medium text-ink-2">
               {formatCompactDate(profile.fecha_registro)}
             </p>
           </div>
 
           {profile.telefono && (
             <div>
-              <p className="text-[10px] font-semibold uppercase tracking-[0.13em] text-[#9AA3AF]">
+              <p className="m-mono text-ink-muted">
                 Teléfono
               </p>
 
-              <p className="mt-1 text-xs font-medium text-[#445166]">
+              <p className="mt-1 text-xs font-medium text-ink-2">
                 {profile.telefono}
               </p>
             </div>
@@ -3577,6 +3513,17 @@ const handleRequestAccountDeletion = async () => {
     />
   </div>
 
+  {/* Datos de contacto de la empresa y registro legal (antes no visibles) */}
+  <div className="mt-6 grid gap-6 lg:grid-cols-2">
+    <section aria-labelledby="contacto-empresa-titulo" className="rounded-2xl border border-line-subtle bg-surface p-5 sm:p-6">
+      <p className="m-mono text-ink-muted">Empresa</p>
+      <h3 id="contacto-empresa-titulo" className="m-h2 mt-1 mb-4 text-ink">Contacto y perfil</h3>
+      <CompanyExtraFields />
+      <p className="mt-4 text-xs text-ink-muted">Para cambiar estos datos, escribe a Soporte.</p>
+    </section>
+    <LegalRecord />
+  </div>
+
   {/* ------------------------------------------------------------
       IVA GENERAL DE LA EMPRESA
   ------------------------------------------------------------ */}
@@ -3589,25 +3536,25 @@ const handleRequestAccountDeletion = async () => {
           {/* ------------------------------------------------------------
     ELIMINACIÓN DE CUENTA
 ------------------------------------------------------------ */}
-<div className="mt-10 border-t border-[#E8ECF2] pt-8">
+<div className="mt-6 rounded-2xl border border-line-subtle bg-surface p-5 sm:p-6">
   <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
     <div className="max-w-3xl">
       <div className="flex items-center gap-2">
         <Trash2
-          className="h-4 w-4 text-[#8A95A4]"
+          className="h-4 w-4 text-ink-muted"
           strokeWidth={1.7}
         />
-        <p className="text-xs font-semibold text-[#4A586D]">
+        <p className="text-xs font-semibold text-ink-2">
           Eliminar cuenta
         </p>
       </div>
 
-      <p className="mt-1.5 text-[11px] leading-5 text-[#8993A2]">
+      <p className="mt-1.5 text-xs leading-5 text-ink-muted">
         Puedes solicitar la eliminación de tu cuenta de Modira.
         La solicitud será revisada antes de ejecutarse.
       </p>
 
-      <p className="mt-2 text-[11px] leading-5 text-[#8993A2]">
+      <p className="mt-2 text-xs leading-5 text-ink-muted">
         La cuenta podrá eliminarse cuando no existan proyectos
         activos, pausados o completados, ni facturas pendientes
         o vencidas. Los proyectos pendientes o entregados y las
@@ -3615,41 +3562,41 @@ const handleRequestAccountDeletion = async () => {
       </p>
 
       {deletionRequestStatus === "pending" && (
-        <p className="mt-2 text-[11px] font-medium text-[#173B8F]">
+        <p className="mt-2 text-xs font-medium text-brand-ink">
           Tu solicitud está pendiente de revisión por Modira.
         </p>
       )}
 
       {deletionRequestStatus === "approved" && (
-        <p className="mt-2 text-[11px] font-medium text-[#173B8F]">
+        <p className="mt-2 text-xs font-medium text-brand-ink">
           Tu solicitud ha sido aprobada y está pendiente de
           completar las comprobaciones finales.
         </p>
       )}
 
       {deletionRequestStatus === "blocked" && (
-        <p className="mt-2 text-[11px] font-medium text-[#9A6C45]">
+        <p className="mt-2 text-xs font-medium text-warning">
           La eliminación está bloqueada porque actualmente no se
           cumplen las condiciones necesarias.
         </p>
       )}
 
       {deletionRequestStatus === "rejected" && (
-        <p className="mt-2 text-[11px] font-medium text-[#7B8798]">
+        <p className="mt-2 text-xs font-medium text-ink-muted">
           Tu solicitud anterior fue rechazada. Puedes volver a
           solicitar la eliminación si lo necesitas.
         </p>
       )}
 
       {deletionRequestStatus === "failed" && (
-        <p className="mt-2 text-[11px] font-medium text-[#9A6C45]">
+        <p className="mt-2 text-xs font-medium text-warning">
           Se produjo un problema técnico al procesar la solicitud.
           Puedes volver a solicitar la eliminación.
         </p>
       )}
 
       {deletionRequestStatus === "completed" && (
-        <p className="mt-2 text-[11px] font-medium text-[#5E9470]">
+        <p className="mt-2 text-xs font-medium text-success">
           La eliminación de la cuenta se ha completado.
         </p>
       )}
@@ -3669,7 +3616,7 @@ const handleRequestAccountDeletion = async () => {
             deletionRequestStatus === "approved" ||
             deletionRequestStatus === "completed"
           }
-          className="h-9 min-w-[138px] shrink-0 justify-center border-[#D7DEE7] bg-white px-3 text-[11px] font-semibold text-[#667386] transition-colors hover:bg-[#9E5555] hover:border-[#9E5555] hover:text-white disabled:opacity-50"
+          className="h-9 min-w-[138px] shrink-0 justify-center border-line bg-surface px-3 text-xs font-semibold text-ink-2 transition-colors hover:bg-danger-fill-hover hover:border-danger hover:text-white disabled:opacity-50"
         >
           <Trash2 className="mr-1.5 h-3.5 w-3.5" />
 
@@ -3694,30 +3641,31 @@ const handleRequestAccountDeletion = async () => {
         </DialogHeader>
 
         <div className="space-y-4 py-4">
-          <div className="border-y border-[#E8ECF2] py-4">
-            <p className="text-xs font-semibold text-[#52627A]">
+          <div className="border-y border-line-subtle py-4">
+            <p className="text-xs font-semibold text-ink-2">
               Antes de eliminar la cuenta
             </p>
 
-            <p className="mt-2 text-xs leading-5 text-[#7C8797]">
-              La eliminación solo podrá completarse si no existen
-              proyectos en estado Activo, Pausado o Completado, ni
-              facturas en estado pendiente o vencida.
+            <p className="mt-2 text-xs leading-5 text-ink-muted">
+              La eliminación solo podrá completarse si no hay proyectos en
+              curso, pausados, completados, entregados, pendientes de tu
+              aprobación, aprobados o en servicio, ni un mantenimiento
+              activo, ni facturas pendientes o vencidas.
             </p>
 
-            <p className="mt-2 text-xs leading-5 text-[#7C8797]">
-              Los proyectos Pendientes o Entregados y las facturas
-              pagadas o canceladas no bloquean la eliminación.
+            <p className="mt-2 text-xs leading-5 text-ink-muted">
+              Los proyectos pendientes de inicio y las facturas pagadas o
+              canceladas no bloquean la eliminación.
             </p>
           </div>
 
-          <div className="flex gap-3 border-b border-[#E8ECF2] pb-4">
+          <div className="flex gap-3 border-b border-line-subtle pb-4">
             <AlertTriangle
-              className="mt-0.5 h-4 w-4 shrink-0 text-[#9A6C45]"
+              className="mt-0.5 h-4 w-4 shrink-0 text-warning"
               strokeWidth={1.7}
             />
 
-            <p className="text-xs leading-5 text-[#7C8797]">
+            <p className="text-xs leading-5 text-ink-muted">
               Al completar la eliminación, perderás el acceso a tu
               cuenta y a la información asociada a ella.
             </p>
@@ -3760,32 +3708,32 @@ const handleRequestAccountDeletion = async () => {
 </div>
         </section>
 
-        <section id="ayuda" className="mt-12 mb-10 border-y border-[#E3E8EE] py-8">
+        <section id="ayuda" className="mt-12 mb-10 scroll-mt-24 rounded-2xl border border-line-subtle bg-surface p-5 sm:p-8">
           <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
             <div className="max-w-2xl">
-              <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#7C8797]">
+              <p className="mb-1 m-mono text-ink-muted">
                 Ayuda
               </p>
-              <h2 className="text-xl font-semibold tracking-tight text-[#182A45]">
+              <h2 className="m-h2 text-ink">
                 ¿Necesitas ayuda con algo?
               </h2>
-              <p className="mt-2 text-sm leading-6 text-[#718096]">
+              <p className="mt-2 text-sm leading-6 text-ink-muted">
                 Si tienes cualquier problema o necesitas ayuda antes de continuar, puedes contactar directamente con Modira.
               </p>
             </div>
             <a
               href={`mailto:info@modira.es?subject=${encodeURIComponent("Necesito ayuda con mi área de cliente")}&body=${encodeURIComponent(`Hola Modira,\n\nNecesito ayuda con mi área de cliente.\n\nMi correo de acceso es: ${user.email || ""}\n\nGracias.`)}`}
-              className="inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-md border border-[#173B8F] bg-[#173B8F] px-4 text-[11px] font-semibold text-white transition-colors hover:border-[#102A66] hover:bg-[#102A66]"
+              className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-full bg-brand px-5 text-[14px] font-semibold text-on-brand transition-colors hover:bg-brand-hover"
             >
               <CircleHelp className="h-3.5 w-3.5" strokeWidth={1.8} />
               Contactar con Modira
             </a>
           </div>
         </section>
-      </main>
+      </div>
 
-      <footer className="border-t border-[#E4E8EE] bg-white py-7">
-        <div className="mx-auto flex max-w-[1380px] flex-col gap-2 px-5 text-xs text-[#9AA3AF] sm:flex-row sm:items-center sm:justify-between sm:px-8 lg:px-12">
+      <footer className="border-t border-line-subtle py-7">
+        <div className="mx-auto flex max-w-[1320px] flex-col gap-2 px-4 text-xs text-ink-muted sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-10">
           <p>© {new Date().getFullYear()} Modira. Todos los derechos reservados.</p>
           <p>Área de Cliente</p>
         </div>

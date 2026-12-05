@@ -1,17 +1,22 @@
 <!doctype html>
-<html lang="en">
+<html lang="es">
 
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#F5F4F0" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0A0C0F" media="(prefers-color-scheme: dark)" />
+    <!-- Tema antes del primer pintado: evita el destello claro/oscuro al cargar -->
+    <script src="/theme-init.js"></script>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Modira | Automatización Inteligente para Empresas</title>
     <meta name="description" content="Modira automatiza procesos empresariales para pymes. Recupera 10-30 horas semanales con soluciones personalizadas de automatización, IA e integraciones." />
     <meta name="keywords" content="automatización de procesos, automatización empresarial, pymes, IA, Make, n8n, integraciones" />
     <meta name="author" content="Modira" />
-    <meta name="robots" content="index, follow" />
+    <meta name="robots" content="noindex, nofollow" />
     <meta name="language" content="es" />
-    <link rel="canonical" href="https://modira.es/" />
-    <link rel="icon" type="image/png" href="/Images/logo-modira-blanco.png" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="alternate icon" type="image/png" href="/Images/logo-modira-azul.png" />
     
     <!-- Open Graph Meta Tags -->
     <meta property="og:type" content="website" />
@@ -28,10 +33,9 @@
     <meta name="twitter:description" content="Automatiza tus procesos empresariales y recupera 10-30 horas semanales." />
     <meta name="twitter:image" content="/Images/hero-automation.png" />
     
-    <!-- Fonts -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <!-- Fuentes de la identidad, alojadas en el propio portal (sin terceros) -->
+    <link rel="preload" href="/Fonts/inter-tight.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/Fonts/schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin />
     
     <!-- Schema.org Structured Data -->
     <script type="application/ld+json">

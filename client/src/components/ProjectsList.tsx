@@ -1,9 +1,13 @@
+import { CountUp, useFillOnMount } from "@/components/modira/Motion";
+import { StatGrid } from "@/components/modira/PageKit";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useLocation } from "wouter";
 import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
 import ClientFloatingActions from "@/components/ClientFloatingActions";
+import PendingDeliveries from "@/components/projects/DeliveryReview";
+import ProjectServiceFacts from "@/components/projects/ProjectServiceFacts";
 import {
   AlertCircle,
   ArrowLeft,
@@ -39,7 +43,25 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-type ProjectStatus = "Pendiente" | "Activo" | "Pausado" | "Entregado" | "Completado";
+// Migración 236: ciclo completo del proyecto.
+type ProjectStatus =
+  | "Pendiente"
+  | "Activo"
+  | "Pausado"
+  | "Entregado"
+  | "Aprobación pendiente"
+  | "Aprobado"
+  | "En servicio"
+  | "Completado";
+
+/** Estados con el desarrollo terminado (barra al 100 %). */
+const DEVELOPMENT_FINISHED_STATUSES: ProjectStatus[] = [
+  "Entregado",
+  "Aprobación pendiente",
+  "Aprobado",
+  "En servicio",
+  "Completado",
+];
 type MilestoneStatus = "pendiente" | "en_curso" | "completado";
 type ChangeRequestStatus = "pending" | "in_review" | "accepted" | "rejected" | "completed";
 
@@ -55,6 +77,7 @@ interface Project {
   fecha_fin: string | null;
   change_requests_enabled: boolean;
   change_requests_deadline: string | null;
+  closure_type?: "finished" | "cancelled" | null;
   created_at: string;
   updated_at: string;
 }
@@ -191,9 +214,12 @@ interface ClientNotification {
 
 const PROJECT_STATUSES: Array<"all" | ProjectStatus> = [
   "all",
+  "Aprobación pendiente",
   "Pendiente",
   "Activo",
   "Pausado",
+  "Aprobado",
+  "En servicio",
   "Entregado",
   "Completado",
 ];
@@ -294,9 +320,12 @@ const normalize = (value?: string | null) =>
 const statusLabel = (status: string) => {
   const value = normalize(status);
   if (value === "pendiente" || value === "pending") return "Pendiente";
-  if (value === "activo") return "Activo";
+  if (value === "activo") return "En curso";
   if (value === "pausado") return "Pausado";
   if (value === "entregado") return "Entregado";
+  if (value === "aprobación pendiente") return "Pendiente de tu aprobación";
+  if (value === "aprobado") return "Aprobado";
+  if (value === "en servicio") return "En servicio";
   if (value === "completado") return "Completado";
   if (value === "in_review") return "En revisión";
   if (value === "accepted" || value === "aceptado") return "Aceptada";
@@ -308,30 +337,33 @@ const statusLabel = (status: string) => {
 const projectStatusClasses = (status: string) => {
   switch (normalize(status)) {
     case "activo":
-      return "bg-[#EEF3FF] text-[#173B8F] border-[#D8E1F5]";
+      return "bg-brand-soft text-brand-ink border-line-subtle";
     case "pausado":
-      return "bg-[#FFF7E8] text-[#A56A00] border-[#F0DEB7]";
+    case "aprobación pendiente":
+      return "bg-warning-bg text-warning border-warning-line";
     case "entregado":
-      return "bg-[#F3F1F8] text-[#4B3E57] border-[#DDD8E7]";
+      return "bg-surface-3 text-ink border-line";
+    case "aprobado":
+    case "en servicio":
     case "completado":
-      return "bg-[#ECF8F1] text-[#247A49] border-[#CDE8D8]";
+      return "bg-success-bg text-success border-success-line";
     default:
-      return "bg-[#F4F6F8] text-[#667386] border-[#E0E5EA]";
+      return "bg-surface-3 text-ink-2 border-line-subtle";
   }
 };
 
 const changeRequestClasses = (status: string) => {
   switch (normalize(status)) {
     case "accepted":
-      return "bg-[#ECF8F1] text-[#247A49] border-[#CDE8D8]";
+      return "bg-success-bg text-success border-success-line";
     case "completed":
-      return "bg-[#EEF3FF] text-[#173B8F] border-[#D8E1F5]";
+      return "bg-brand-soft text-brand-ink border-line-subtle";
     case "rejected":
-      return "bg-[#FFF0F0] text-[#B53A3A] border-[#F0D0D0]";
+      return "bg-danger-bg text-danger border-danger-line";
     case "in_review":
-      return "bg-[#FFF7E8] text-[#A56A00] border-[#F0DEB7]";
+      return "bg-warning-bg text-warning border-warning-line";
     default:
-      return "bg-[#F4F6F8] text-[#667386] border-[#E0E5EA]";
+      return "bg-surface-3 text-ink-2 border-line-subtle";
   }
 };
 
@@ -347,11 +379,11 @@ const SectionTitle = ({
   <div className="mb-5 flex items-end justify-between gap-4">
     <div className="min-w-0">
       {eyebrow && (
-        <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#7C8797]">
+        <p className="mb-1 m-mono text-ink-muted">
           {eyebrow}
         </p>
       )}
-      <h2 className="text-xl font-semibold tracking-tight text-[#182A45] sm:text-2xl">
+      <h2 className="m-h2 text-ink sm:text-[22px]">
         {title}
       </h2>
     </div>
@@ -359,134 +391,21 @@ const SectionTitle = ({
   </div>
 );
 
-const ClientAreaSidebar = ({
-  isOpen,
-  onToggle,
-  location,
-  onNavigate,
-  onLogout,
-}: {
+/*
+ * La navegación del área de cliente vive ahora en el armazón compartido
+ * (components/ClientShell.tsx, montado por ClientRoute) como barra
+ * superior. Este componente se mantiene como no-op para no alterar el
+ * resto de la página; los destinos (incluidos #perfil y #ayuda) siguen
+ * disponibles desde la barra superior y el menú de cuenta.
+ */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+const ClientAreaSidebar = (_props: {
   isOpen: boolean;
   onToggle: () => void;
   location: string;
   onNavigate: (path: string) => void;
   onLogout: () => void;
-}) => {
-  const navigationItems = [
-    { label: "Inicio", path: "/area-cliente", icon: Home },
-    { label: "Mi perfil", path: "#perfil", icon: UserRound },
-    { label: "Mis proyectos", path: "/area-cliente/proyectos", icon: BriefcaseBusiness },
-    { label: "Mantenimiento", path: "/area-cliente/mantenimiento", icon: Wrench },
-    { label: "Presupuestos", path: "/area-cliente/presupuestos", icon: FileText },
-    { label: "Facturación", path: "/area-cliente/facturacion", icon: Receipt },
-    { label: "Documentos", path: "/area-cliente/documentos", icon: FileText },
-    { label: "Soporte técnico", path: "/area-cliente/soporte", icon: Wrench },
-    { label: "Ayuda", path: "#ayuda", icon: CircleHelp },
-  ];
-
-  const isActive = (path: string) => {
-    if (path.startsWith("#")) return false;
-    if (path === "/area-cliente") return location === "/area-cliente";
-    return location.startsWith(path);
-  };
-
-  return (
-    <>
-      {isOpen && (
-        <button
-          type="button"
-          aria-label="Cerrar menú"
-          onClick={onToggle}
-          className="fixed inset-0 z-40 bg-[#102A66]/5 lg:hidden"
-        />
-      )}
-
-      <aside
-        className={[
-          "fixed left-0 top-0 z-50 flex h-screen flex-col border-r border-[#E3E8EE] bg-white transition-[width] duration-200 ease-out",
-          isOpen ? "w-[236px]" : "w-[62px]",
-        ].join(" ")}
-      >
-        <div className="flex h-[72px] shrink-0 items-center border-b border-[#E8ECF2] px-3">
-          {isOpen ? (
-            <>
-              <div className="flex min-w-0 flex-1 items-center px-2">
-                <span className="modira-font text-lg tracking-wide text-[#26344A]">
-                  MODIRA
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={onToggle}
-                aria-label="Cerrar menú"
-                title="Cerrar menú"
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[#718096] transition-colors hover:bg-[#F2F5F9] hover:text-[#173B8F]"
-              >
-                <X className="h-4 w-4" strokeWidth={1.8} />
-              </button>
-            </>
-          ) : (
-            <button
-              type="button"
-              onClick={onToggle}
-              aria-label="Abrir menú"
-              title="Abrir menú"
-              className="flex h-8 w-full items-center justify-center rounded-md text-[#718096] transition-colors hover:bg-[#F2F5F9] hover:text-[#173B8F]"
-            >
-              <Menu className="h-5 w-5" strokeWidth={1.8} />
-            </button>
-          )}
-        </div>
-
-        <nav className="flex-1 overflow-y-auto px-2 py-4">
-          <div className="space-y-1">
-            {navigationItems.map((item) => {
-              const Icon = item.icon;
-              const active = isActive(item.path);
-              return (
-                <button
-                  key={item.label}
-                  type="button"
-                  onClick={() => onNavigate(item.path)}
-                  title={!isOpen ? item.label : undefined}
-                  className={[
-                    "group flex w-full items-center rounded-md text-left transition-colors duration-150",
-                    isOpen ? "gap-3 px-3 py-2.5" : "justify-center px-2 py-2.5",
-                    active
-                      ? "bg-[#173B8F] text-white"
-                      : "text-[#647187] hover:bg-[#F3F5F8] hover:text-[#173B8F]",
-                  ].join(" ")}
-                >
-                  <Icon className="h-[17px] w-[17px] shrink-0" strokeWidth={1.75} />
-                  {isOpen && (
-                    <span className="truncate text-[12px] font-medium">
-                      {item.label}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </nav>
-
-        <div className="shrink-0 border-t border-[#E8ECF2] p-2">
-          <button
-            type="button"
-            onClick={onLogout}
-            title={!isOpen ? "Cerrar sesión" : undefined}
-            className={[
-              "flex w-full items-center rounded-md text-[#718096] transition-colors duration-150 hover:bg-[#F3F5F8] hover:text-[#173B8F]",
-              isOpen ? "gap-3 px-3 py-2.5" : "justify-center px-2 py-2.5",
-            ].join(" ")}
-          >
-            <LogOut className="h-[17px] w-[17px] shrink-0" strokeWidth={1.75} />
-            {isOpen && <span className="text-[12px] font-medium">Cerrar sesión</span>}
-          </button>
-        </div>
-      </aside>
-    </>
-  );
-};
+}) => null;
 
 function useQueryParams() {
   const [params, setParams] = useState(() =>
@@ -671,6 +590,7 @@ export default function ClientProjects() {
               "fecha_fin",
               "change_requests_enabled",
               "change_requests_deadline",
+              "closure_type",
               "created_at",
               "updated_at",
             ].join(","),
@@ -838,6 +758,7 @@ if (companyIds.length) {
             "fecha_fin",
             "change_requests_enabled",
             "change_requests_deadline",
+            "closure_type",
             "created_at",
             "updated_at",
             " project_documents:project_documents(count)",
@@ -1093,17 +1014,22 @@ if (companyIds.length) {
     });
 
     // Orden predeterminado de la cartera:
-    // 1. Pendientes
-    // 2. Activos + pausados, mezclados cronológicamente
-    // 3. Completados
-    // 4. Entregados
+    // 1. Pendientes de tu aprobación (requieren una acción del cliente)
+    // 2. Pendientes
+    // 3. En curso + pausados, mezclados cronológicamente
+    // 4. Aprobados y en servicio
+    // 5. Completados
+    // 6. Entregados (proyectos anteriores al ciclo de aceptación)
     // Dentro de cada bloque, los más recientes aparecen primero.
     const statusOrder: Record<ProjectStatus, number> = {
-      Pendiente: 0,
-      Activo: 1,
-      Pausado: 1,
-      Completado: 2,
-      Entregado: 3,
+      "Aprobación pendiente": 0,
+      Pendiente: 1,
+      Activo: 2,
+      Pausado: 2,
+      Aprobado: 3,
+      "En servicio": 3,
+      Completado: 4,
+      Entregado: 5,
     };
 
     const projectDate = (project: Project) =>
@@ -1313,6 +1239,30 @@ const companyById = useMemo(() => {
     setRespondingQuotationId(quotation.id);
 
     try {
+      if (response === "Aceptado") {
+        // Los presupuestos con flujo oficial (fila en quotation_workflow_state)
+        // solo se aceptan firmando la versión vigente; la BD lo exige en
+        // respond_to_quotation. Se encamina al flujo de firma existente de
+        // la pantalla de presupuestos en lugar de duplicarlo aquí.
+        const { data: workflowState, error: workflowError } = await supabase
+          .from("quotation_workflow_state")
+          .select("quotation_id")
+          .eq("quotation_id", quotation.id)
+          .maybeSingle();
+
+        if (workflowError) throw workflowError;
+
+        if (workflowState) {
+          toast.info(
+            "Para aceptar este presupuesto debes revisarlo y firmarlo en la sección de presupuestos.",
+          );
+          setLocation(
+            `/area-cliente/presupuestos#quotation=${encodeURIComponent(quotation.id)}`,
+          );
+          return;
+        }
+      }
+
       const { data, error } = await supabase.rpc("respond_to_quotation", {
         p_estado: response,
         p_quotation_id: quotation.id,
@@ -1391,8 +1341,8 @@ const companyById = useMemo(() => {
 
   if (authLoading) {
     return (
-      <div className="min-h-screen bg-[#FBFCFE] flex items-center justify-center">
-        <Loader2 className="h-7 w-7 animate-spin text-[#173B8F]" />
+      <div className="min-h-screen bg-canvas flex items-center justify-center">
+        <Loader2 className="h-7 w-7 animate-spin text-brand-ink" />
       </div>
     );
   }
@@ -1401,7 +1351,7 @@ const companyById = useMemo(() => {
 
   if (createFromUrl) {
     return (
-      <div className="min-h-screen bg-[#FBFCFE] text-[#26344A]">
+      <div className="min-h-screen bg-canvas text-ink">
         <ClientAreaSidebar
           isOpen={sidebarOpen}
           onToggle={() => setSidebarOpen((value) => !value)}
@@ -1410,11 +1360,11 @@ const companyById = useMemo(() => {
           onLogout={handleLogout}
         />
 
-        <main className={[
-          sidebarOpen ? "ml-[62px] lg:ml-[236px]" : "ml-[62px]",
+        <div className={[
+          "",
           "[scrollbar-gutter:stable]",
         ].join(" ")}>
-          <ClientFloatingActions />
+          {/* Calendario y notificaciones: ahora en la barra superior (ClientShell) */}
 
           <div className="mx-auto max-w-[1280px] px-6 pb-12 pt-10 lg:px-8">
             <div className="mb-7 flex items-center justify-between gap-4">
@@ -1422,28 +1372,28 @@ const companyById = useMemo(() => {
                 <button
                   type="button"
                   onClick={closeProjectView}
-                  className="mb-4 inline-flex items-center gap-2 text-[12px] font-medium text-[#718096] hover:text-[#173B8F]"
+                  className="mb-4 inline-flex items-center gap-2 text-[12px] font-medium text-ink-muted hover:text-brand-ink"
                 >
                   <ArrowLeft className="h-4 w-4" />
                   Volver a mis proyectos
                 </button>
-                <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#7C8797]">
+                <p className="mb-1 m-mono text-ink-muted">
                   Mis proyectos
                 </p>
-                <h1 className="text-[27px] font-semibold tracking-tight text-[#182A45]">
+                <h1 className="text-[27px] font-semibold tracking-tight text-ink">
                   Crear proyecto
                 </h1>
-                <p className="mt-2 max-w-2xl text-[13px] leading-6 text-[#718096]">
+                <p className="mt-2 max-w-2xl text-[13px] leading-6 text-ink-muted">
                   Crea una nueva solicitud de proyecto. El proyecto se registra como
                   Pendiente y queda asociado automáticamente a tu cuenta y a tu empresa actual.
                 </p>
               </div>
             </div>
 
-            <div className="max-w-[780px] rounded-xl border border-[#E3E8EE] bg-white p-6 shadow-[0_8px_30px_rgba(25,40,65,0.04)]">
+            <div className="max-w-[780px] rounded-xl border border-line-subtle bg-surface p-6 shadow-none">
               <div className="space-y-6">
                 <div>
-                  <Label htmlFor="project-description" className="text-[12px] font-semibold text-[#344054]">
+                  <Label htmlFor="project-description" className="text-[12px] font-semibold text-ink">
                     Descripción del proyecto
                   </Label>
                   <textarea
@@ -1453,16 +1403,16 @@ const companyById = useMemo(() => {
                     maxLength={10000}
                     rows={8}
                     placeholder="Describe qué necesitas, objetivos, alcance inicial o cualquier información útil..."
-                    className="mt-2 w-full rounded-md border border-[#D7DEE7] bg-white px-3 py-3 text-[13px] leading-6 text-[#26344A] outline-none transition focus:border-[#173B8F] focus:ring-2 focus:ring-[#173B8F]/10"
+                    className="mt-2 w-full rounded-md border border-line bg-surface px-3 py-3 text-[13px] leading-6 text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/10"
                   />
-                  <div className="mt-1 text-right text-[10px] text-[#98A2B3]">
+                  <div className="mt-1 text-right text-xs text-ink-muted">
                     {createDescription.length}/10.000
                   </div>
                 </div>
 
                 <div className="grid gap-5 sm:grid-cols-2">
                   <div>
-                    <Label htmlFor="project-start" className="text-[12px] font-semibold text-[#344054]">
+                    <Label htmlFor="project-start" className="text-[12px] font-semibold text-ink">
                       Fecha de inicio
                     </Label>
                     <Input
@@ -1470,12 +1420,12 @@ const companyById = useMemo(() => {
                       type="date"
                       value={createStartDate}
                       onChange={(event) => setCreateStartDate(event.target.value)}
-                      className="mt-2 h-10 border-[#D7DEE7] text-[12px]"
+                      className="mt-2 h-10 border-line text-[12px]"
                     />
                   </div>
 
                   <div>
-                    <Label htmlFor="project-end" className="text-[12px] font-semibold text-[#344054]">
+                    <Label htmlFor="project-end" className="text-[12px] font-semibold text-ink">
                       Fecha de fin
                     </Label>
                     <Input
@@ -1483,16 +1433,16 @@ const companyById = useMemo(() => {
                       type="date"
                       value={createEndDate}
                       onChange={(event) => setCreateEndDate(event.target.value)}
-                      className="mt-2 h-10 border-[#D7DEE7] text-[12px]"
+                      className="mt-2 h-10 border-line text-[12px]"
                     />
                   </div>
                 </div>
 
-                <div className="rounded-lg border border-[#E7EBF0] bg-[#F8FAFC] p-4">
-                  <p className="text-[11px] font-semibold text-[#344054]">
+                <div className="rounded-lg border border-line-subtle bg-surface-2 p-4">
+                  <p className="text-xs font-semibold text-ink">
                     ¿Qué ocurrirá al crear el proyecto?
                   </p>
-                  <ul className="mt-2 space-y-1.5 text-[11px] leading-5 text-[#718096]">
+                  <ul className="mt-2 space-y-1.5 text-xs leading-5 text-ink-muted">
                     <li>• Se creará con estado Pendiente.</li>
                     <li>• Se asociará automáticamente a tu usuario.</li>
                     <li>• Se utilizará tu empresa actual, si tienes una asociada.</li>
@@ -1505,7 +1455,7 @@ const companyById = useMemo(() => {
                     type="button"
                     variant="outline"
                     onClick={closeProjectView}
-                    className="h-10 border-[#D7DEE7] text-[12px]"
+                    className="h-10 border-line text-[12px]"
                   >
                     Cancelar
                   </Button>
@@ -1513,7 +1463,7 @@ const companyById = useMemo(() => {
                     type="button"
                     disabled={creatingProject}
                     onClick={handleCreateProject}
-                    className="h-10 bg-[#173B8F] text-[12px] hover:bg-[#173B8F]/90"
+                    className="h-10 bg-brand text-[12px] hover:bg-brand-hover/90"
                   >
                     {creatingProject ? (
                       <>
@@ -1531,14 +1481,14 @@ const companyById = useMemo(() => {
               </div>
             </div>
           </div>
-        </main>
+        </div>
       </div>
     );
   }
 
   if (projectIdFromUrl) {
     return (
-      <div className="min-h-screen bg-[#FBFCFE] text-[#26344A]">
+      <div className="min-h-screen bg-canvas text-ink">
         <ClientAreaSidebar
           isOpen={sidebarOpen}
           onToggle={() => setSidebarOpen((value) => !value)}
@@ -1547,52 +1497,52 @@ const companyById = useMemo(() => {
           onLogout={handleLogout}
         />
 
-        <main className={[
-          sidebarOpen ? "ml-[62px] lg:ml-[236px]" : "ml-[62px]",
+        <div className={[
+          "",
           "[scrollbar-gutter:stable]",
         ].join(" ")}>
-          <ClientFloatingActions />
+          {/* Calendario y notificaciones: ahora en la barra superior (ClientShell) */}
 
-          <div className="mx-auto max-w-[1380px] px-5 pb-20 pt-10 sm:px-8 lg:px-12">
-            <div className="mb-8 flex items-start justify-between gap-5 border-b border-[#E6EAF0] pb-8 pr-28">
+          <div className="m-page mx-auto w-full max-w-[1320px] px-4 pb-10 pt-6 sm:px-6 sm:pt-8 lg:px-10 lg:pb-16 lg:pt-10">
+            <div className="mb-8 flex items-start justify-between gap-5 border-b border-line-subtle pb-8 pr-28">
               <div className="min-w-0">
                 <button
                   type="button"
                   onClick={closeProjectView}
-                  className="mb-4 inline-flex items-center gap-2 text-[12px] font-medium text-[#718096] hover:text-[#173B8F]"
+                  className="mb-4 inline-flex items-center gap-2 text-[12px] font-medium text-ink-muted hover:text-brand-ink"
                 >
                   <ArrowLeft className="h-4 w-4" />
                   Todos los proyectos
                 </button>
 
                 {detailLoading ? (
-                  <div className="flex items-center gap-2 text-sm text-[#718096]">
-                    <Loader2 className="h-4 w-4 animate-spin text-[#173B8F]" />
+                  <div className="flex items-center gap-2 text-sm text-ink-muted">
+                    <Loader2 className="h-4 w-4 animate-spin text-brand-ink" />
                     Cargando proyecto...
                   </div>
                 ) : detailProject ? (
                   <>
-                    <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#7C8797]">
+                    <p className="m-mono text-ink-muted">
                       Proyecto
                     </p>
-                    <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[#182A45] sm:text-3xl">
+                    <h1 className="mt-1 m-page-title">
                       {detailProject.nombre}
                     </h1>
                     {detailProject.company_id && companyById.get(detailProject.company_id) && (
-  <p className="mt-2 inline-flex items-center gap-1.5 text-[11px] font-medium text-[#8A95A5]">
+  <p className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium text-ink-muted">
     <BriefcaseBusiness
-      className="h-3.5 w-3.5 text-[#A1AAB7]"
+      className="h-3.5 w-3.5 text-ink-muted"
       strokeWidth={1.7}
     />
     {companyById.get(detailProject.company_id)?.company_name}
   </p>
 )}
-                    <p className="mt-2 max-w-3xl text-[13px] leading-6 text-[#718096]">
+                    <p className="mt-2 max-w-3xl text-[13px] leading-6 text-ink-muted">
                       {detailProject.descripcion || "Este proyecto todavía no tiene descripción."}
                     </p>
                   </>
                 ) : (
-                  <div className="rounded-lg border border-[#F0D0D0] bg-[#FFF7F7] p-4 text-[12px] text-[#B53A3A]">
+                  <div className="rounded-lg border border-danger-line bg-danger-bg p-4 text-[12px] text-danger">
                     {error || "No se ha encontrado el proyecto."}
                   </div>
                 )}
@@ -1602,13 +1552,20 @@ const companyById = useMemo(() => {
                 <button
                   type="button"
                   onClick={() => openCreateProject()}
-                  className="mt-8 hidden shrink-0 items-center gap-2 rounded-md border border-[#D7DEE7] bg-white px-3 py-2 text-[11px] font-medium text-[#445166] hover:border-[#C5CED9] hover:bg-[#F8FAFC] sm:flex"
+                  className="mt-8 hidden shrink-0 items-center gap-2 rounded-md border border-line bg-surface px-3 py-2 text-xs font-medium text-ink-2 hover:border-line hover:bg-surface-2 sm:flex"
                 >
                   <BriefcaseBusiness className="h-4 w-4" />
                   Nuevo proyecto
                 </button>
               )}
             </div>
+
+            {detailProject && !detailLoading && (
+              <>
+                <PendingDeliveries projectId={detailProject.id} onChanged={() => void loadProjects()} className="mb-6" />
+                <ProjectServiceFacts projectId={detailProject.id} className="mb-6" />
+              </>
+            )}
 
             {detailProject && !detailLoading && (
               <ProjectDetailContent
@@ -1636,7 +1593,7 @@ const companyById = useMemo(() => {
           <Dialog open={isChangeRequestOpen} onOpenChange={setIsChangeRequestOpen}>
             <DialogContent className="sm:max-w-lg">
               <DialogHeader>
-                <DialogTitle className="text-[#182A45]">
+                <DialogTitle className="text-ink">
                   Solicitar un cambio
                 </DialogTitle>
                 <DialogDescription className="text-[12px] leading-5">
@@ -1645,7 +1602,7 @@ const companyById = useMemo(() => {
               </DialogHeader>
 
               <div className="space-y-2">
-                <Label htmlFor="change-description" className="text-[12px] font-semibold text-[#344054]">
+                <Label htmlFor="change-description" className="text-[12px] font-semibold text-ink">
                   Describe el cambio
                 </Label>
                 <textarea
@@ -1655,9 +1612,9 @@ const companyById = useMemo(() => {
                   maxLength={5000}
                   rows={7}
                   placeholder="Explica qué necesitas cambiar..."
-                  className="w-full rounded-md border border-[#D7DEE7] px-3 py-3 text-[13px] leading-6 outline-none focus:border-[#173B8F] focus:ring-2 focus:ring-[#173B8F]/10"
+                  className="w-full rounded-md border border-line px-3 py-3 text-[13px] leading-6 outline-none focus:border-brand focus:ring-2 focus:ring-brand/10"
                 />
-                <p className="text-right text-[10px] text-[#98A2B3]">
+                <p className="text-right text-xs text-ink-muted">
                   {changeDescription.length}/5.000
                 </p>
               </div>
@@ -1673,7 +1630,7 @@ const companyById = useMemo(() => {
                 <Button
                   onClick={handleRequestChange}
                   disabled={submittingChangeRequest}
-                  className="bg-[#173B8F] text-[12px] hover:bg-[#173B8F]/90"
+                  className="bg-brand text-[12px] hover:bg-brand-hover/90"
                 >
                   {submittingChangeRequest && (
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -1683,13 +1640,13 @@ const companyById = useMemo(() => {
               </DialogFooter>
             </DialogContent>
           </Dialog>
-        </main>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-[#FBFCFE] text-[#26344A]">
+    <div className="min-h-screen bg-canvas text-ink">
       <ClientAreaSidebar
         isOpen={sidebarOpen}
         onToggle={() => setSidebarOpen((value) => !value)}
@@ -1698,23 +1655,23 @@ const companyById = useMemo(() => {
         onLogout={handleLogout}
       />
 
-      <main className={[
-          sidebarOpen ? "ml-[62px] lg:ml-[236px]" : "ml-[62px]",
+      <div className={[
+          "",
           "[scrollbar-gutter:stable]",
         ].join(" ")}>
-        <ClientFloatingActions />
+        {/* Calendario y notificaciones: ahora en la barra superior (ClientShell) */}
 
-        <div className="mx-auto max-w-[1380px] px-5 pb-20 pt-10 sm:px-8 lg:px-12">
-          <section className="mb-8 border-b border-[#E6EAF0] pb-8">
+        <div className="m-page mx-auto w-full max-w-[1320px] px-4 pb-10 pt-6 sm:px-6 sm:pt-8 lg:px-10 lg:pb-16 lg:pt-10">
+          <section className="mb-6 sm:mb-8">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
               <div>
-                <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#7C8797]">
+                <p className="mb-1 m-mono text-ink-muted">
                   Área de Cliente
                 </p>
-                <h1 className="text-2xl font-semibold tracking-tight text-[#182A45] sm:text-3xl">
+                <h1 className="m-page-title">
                   Mis proyectos
                 </h1>
-                <p className="mt-1.5 max-w-2xl text-sm text-[#718096]">
+                <p className="mt-1.5 max-w-2xl text-sm text-ink-muted">
                   Consulta el estado, progreso, hitos y toda la información asociada a tus proyectos.
                 </p>
               </div>
@@ -1724,87 +1681,38 @@ const companyById = useMemo(() => {
 
           {/* ----------------------------------------------------------
               RESUMEN — mismo lenguaje visual que el dashboard:
-              cuatro bloques rectos, sin esquinas redondeadas.
+              cuatro cifras que cuentan desde 0 al entrar.
           ---------------------------------------------------------- */}
-          <section className="mb-10 grid grid-cols-2 divide-x divide-y divide-[#E5E9EF] border-y border-[#E5E9EF] bg-white/40 lg:grid-cols-4 lg:divide-y-0">
-            {[
+          <StatGrid
+            className="mb-10"
+            items={[
               {
                 label: "Total de proyectos",
                 value: projects.length,
                 detail: projects.length === 1 ? "Proyecto registrado" : "Proyectos registrados",
                 icon: BriefcaseBusiness,
-                active: projects.length > 0,
               },
               {
                 label: "Proyectos activos",
+                lead: true,
                 value: projects.filter((project) => project.estado === "Activo").length,
                 detail: "En ejecución",
                 icon: Clock3,
-                active: projects.some((project) => project.estado === "Activo"),
               },
               {
                 label: "Proyectos en pausa",
                 value: projects.filter((project) => project.estado === "Pausado").length,
                 detail: "Seguimiento conservado",
                 icon: AlertCircle,
-                active: projects.some((project) => project.estado === "Pausado"),
               },
               {
                 label: "Proyectos completados",
                 value: projects.filter((project) => project.estado === "Completado").length,
                 detail: "Finalizados",
                 icon: Check,
-                active: projects.some((project) => project.estado === "Completado"),
               },
-            ].map((item) => {
-              const Icon = item.icon;
-              return (
-                <div
-                  key={item.label}
-                  className={[
-                    "min-h-[116px] px-5 py-5 sm:px-7",
-                    item.active ? "bg-[#173B8F] text-white" : "bg-white/50 text-[#1E2D43]",
-                  ].join(" ")}
-                >
-                  <div className="flex h-full items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p
-                        className={[
-                          "text-[10px] font-semibold uppercase tracking-[0.13em]",
-                          item.active ? "text-white/75" : "text-[#8A95A4]",
-                        ].join(" ")}
-                      >
-                        {item.label}
-                      </p>
-                      <p
-                        className={[
-                          "mt-2 text-2xl font-semibold tracking-tight",
-                          item.active ? "text-white" : "text-[#1E2D43]",
-                        ].join(" ")}
-                      >
-                        {item.value}
-                      </p>
-                      <p
-                        className={[
-                          "mt-0.5 truncate text-xs",
-                          item.active ? "text-white/80" : "text-[#8A95A4]",
-                        ].join(" ")}
-                      >
-                        {item.detail}
-                      </p>
-                    </div>
-                    <Icon
-                      className={[
-                        "mt-0.5 h-4 w-4 shrink-0",
-                        item.active ? "text-white/80" : "text-[#A1AAB7]",
-                      ].join(" ")}
-                      strokeWidth={1.7}
-                    />
-                  </div>
-                </div>
-              );
-            })}
-          </section>
+            ]}
+          />
 
           {/* ----------------------------------------------------------
               CARTERA — sin tarjetas flotantes. El buscador y los
@@ -1816,16 +1724,16 @@ const companyById = useMemo(() => {
               eyebrow="Cartera de proyectos"
               title="Todos tus proyectos"
               action={
-                <span className="text-[11px] text-[#8A95A5]">
+                <span className="text-xs text-ink-muted">
                   {filteredProjects.length} de {projects.length}
                 </span>
               }
             />
 
-            <div className="mb-8 border border-[#E3E8EE] bg-white p-4 sm:p-5">
-<div className="flex h-11 items-center gap-3 rounded-lg border border-[#E3E8EE] bg-[#F8FAFC] px-3.5 transition-all focus-within:border-[#173B8F] focus-within:ring-1 focus-within:ring-[#173B8F]">
+            <div className="mb-8 border border-line-subtle bg-surface p-4 sm:p-5">
+<div className="flex h-11 items-center gap-3 rounded-lg border border-line-subtle bg-surface-2 px-3.5 transition-all focus-within:border-brand focus-within:ring-1 focus-within:ring-brand">
   <Search
-    className="h-4 w-4 shrink-0 text-[#8F9AAA]"
+    className="h-4 w-4 shrink-0 text-ink-muted"
     strokeWidth={1.7}
   />
 
@@ -1833,17 +1741,17 @@ const companyById = useMemo(() => {
     value={search}
     onChange={(event) => setSearch(event.target.value)}
     placeholder="Buscar proyecto por nombre o descripción..."
-    className="h-full min-w-0 !border-0 !bg-transparent !p-0 text-[13px] text-[#344054] !shadow-none !outline-none placeholder:text-[#9AA4B2] focus:!border-0 focus:!outline-none focus:!ring-0 focus-visible:!border-0 focus-visible:!outline-none focus-visible:!ring-0 focus-visible:ring-offset-0"
+    className="h-full min-w-0 !border-0 !bg-transparent !p-0 text-[13px] text-ink !shadow-none !outline-none placeholder:text-ink-muted focus:!border-0 focus:!outline-none focus:!ring-0 focus-visible:!border-0 focus-visible:!outline-none focus-visible:!ring-0 focus-visible:ring-offset-0"
   />
 </div>
 
               <div className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-2.5">
-                <span className="mr-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#8A95A5]">
+                <span className="mr-1 m-mono text-ink-muted">
                   Estado
                 </span>
                 {PROJECT_STATUSES.map((status) => {
                   const active = statusFilter === status;
-                  const label = status === "all" ? "Todos" : status;
+                  const label = status === "all" ? "Todos" : statusLabel(status);
 
                   return (
                     <button
@@ -1852,9 +1760,7 @@ const companyById = useMemo(() => {
                       onClick={() => setStatusFilter(status)}
                       className={[
                         "rounded-full border px-[18px] py-2 text-[12px] font-medium transition-all",
-                        active
-                          ? "border-[#173B8F] bg-[#173B8F] text-white"
-                          : "border-[#DCE2E9] bg-white text-[#667386] hover:border-[#C6CFDA] hover:bg-[#F7F9FB] hover:text-[#173B8F]",
+                        "border-line-subtle bg-surface text-ink-2 hover:border-line hover:bg-surface-2 hover:text-brand-ink",
                       ].join(" ")}
                     >
                       {label}
@@ -1865,29 +1771,29 @@ const companyById = useMemo(() => {
             </div>
 
             {loading ? (
-              <div className="border-y border-[#E7EBF0] py-14 text-center">
-                <Loader2 className="mx-auto mb-3 h-7 w-7 animate-spin text-[#173B8F]" />
-                <p className="text-[12px] text-[#718096]">Cargando proyectos...</p>
+              <div className="rounded-2xl border border-dashed border-line px-6 py-14 text-center">
+                <Loader2 className="mx-auto mb-3 h-7 w-7 animate-spin text-brand-ink" />
+                <p className="text-[12px] text-ink-muted">Cargando proyectos...</p>
               </div>
             ) : error ? (
-              <div className="border-y border-[#E7EBF0] py-8">
+              <div className="rounded-2xl border border-line-subtle bg-surface p-5 sm:p-8">
                 <div className="flex items-start gap-3">
-                  <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-[#B53A3A]" strokeWidth={1.7} />
+                  <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-danger" strokeWidth={1.7} />
                   <div>
-                    <p className="text-[13px] font-semibold text-[#26344A]">
+                    <p className="text-[13px] font-semibold text-ink">
                       No se pudieron cargar los proyectos
                     </p>
-                    <p className="mt-1 text-[12px] leading-5 text-[#718096]">{error}</p>
+                    <p className="mt-1 text-[12px] leading-5 text-ink-muted">{error}</p>
                   </div>
                 </div>
               </div>
             ) : filteredProjects.length === 0 ? (
-              <div className="border-y border-[#E7EBF0] py-12 text-center">
-                <BriefcaseBusiness className="mx-auto mb-4 h-7 w-7 text-[#AAB3BF]" strokeWidth={1.6} />
-                <p className="text-[14px] font-semibold text-[#344054]">
+              <div className="rounded-2xl border border-dashed border-line px-6 py-12 text-center">
+                <BriefcaseBusiness className="mx-auto mb-4 h-7 w-7 text-ink-muted" strokeWidth={1.6} />
+                <p className="text-[14px] font-semibold text-ink">
                   {projects.length ? "No hay proyectos que coincidan" : "Todavía no tienes proyectos"}
                 </p>
-                <p className="mx-auto mt-2 max-w-md text-[12px] leading-5 text-[#8792A2]">
+                <p className="mx-auto mt-2 max-w-md text-[12px] leading-5 text-ink-muted">
                   {projects.length
                     ? "Prueba con otro nombre, descripción o estado."
                     : "Puedes crear una nueva solicitud de proyecto desde este apartado."}
@@ -1902,7 +1808,7 @@ const companyById = useMemo(() => {
                     Math.min(100, Number(projectProgress?.progress_percentage || 0)),
                   );
                   const percentage =
-                    project.estado === "Entregado" || project.estado === "Completado"
+                    DEVELOPMENT_FINISHED_STATUSES.includes(project.estado)
                       ? 100
                       : rawPercentage;
                   const completedMilestones = Number(projectProgress?.completed_milestones || 0);
@@ -1919,7 +1825,7 @@ const companyById = useMemo(() => {
                   return (
                     <article
                       key={project.id}
-                      className="group relative overflow-hidden rounded-[20px] border border-[#E1E7EE] bg-white transition-all duration-200 hover:-translate-y-[1px] hover:border-[#CDD6E0] hover:shadow-[0_14px_34px_rgba(24,42,69,0.07)]"
+                      className="group relative overflow-hidden rounded-2xl border border-line-subtle bg-surface transition-all duration-200 hover:-translate-y-[1px] hover:border-line hover:shadow-sm"
                     >
                       <div className="relative px-5 py-5 sm:px-7 sm:py-6">
                         <div className="flex items-start gap-6">
@@ -1929,24 +1835,24 @@ const companyById = useMemo(() => {
                                 className={[
                                   "inline-flex h-2 w-2 shrink-0 rounded-full",
                                   project.estado === "Activo"
-                                    ? "bg-[#22C55E]"
+                                    ? "bg-success-fill"
                                     : project.estado === "Pendiente"
-                                      ? "bg-[#F59E0B]"
-                                      : project.estado === "Pausado"
-                                        ? "bg-[#F59E0B]"
+                                      ? "bg-warning-fill"
+                                      : project.estado === "Pausado" || project.estado === "Aprobación pendiente"
+                                        ? "bg-warning-fill"
                                         : project.estado === "Entregado"
-                                          ? "bg-[#4B3E57]"
-                                          : "bg-[#247A49]",
+                                          ? "bg-sched-dot"
+                                          : "bg-success-fill",
                                 ].join(" ")}
                                 aria-hidden="true"
                               />
-                              <h3 className="min-w-0 text-[17px] font-semibold leading-tight tracking-[-0.015em] text-[#1F3048] sm:text-[18px]">
+                              <h3 className="min-w-0 text-[17px] font-semibold leading-tight tracking-[-0.015em] text-ink sm:text-[18px]">
                                 {project.nombre}
                               </h3>
                               {projectCompany && (
-  <span className="inline-flex items-center gap-1.5 text-[10px] font-medium text-[#8A95A5]">
+  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-muted">
     <BriefcaseBusiness
-      className="h-3 w-3 text-[#A1AAB7]"
+      className="h-3 w-3 text-ink-muted"
       strokeWidth={1.7}
     />
     {projectCompany.company_name}
@@ -1954,81 +1860,83 @@ const companyById = useMemo(() => {
 )}
                               <span
                                 className={[
-                                  "rounded-full border px-2.5 py-1 text-[10px] font-semibold leading-none",
+                                  "rounded-full border px-2.5 py-1 text-xs font-semibold leading-none",
                                   projectStatusClasses(project.estado),
                                 ].join(" ")}
                               >
-                                {statusLabel(project.estado)}
+                                {project.estado === "Completado" && project.closure_type === "cancelled"
+                                  ? "Cancelado"
+                                  : statusLabel(project.estado)}
                               </span>
                             </div>
 
-                            <p className="mt-2 max-w-3xl text-[12px] leading-5 text-[#718096]">
+                            <p className="mt-2 max-w-3xl text-[12px] leading-5 text-ink-muted">
                               {project.descripcion ||
                                 "Este proyecto todavía no tiene una descripción disponible."}
                             </p>
 
                             <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-3">
                               <div>
-                                <p className="text-[9px] font-semibold uppercase tracking-[0.14em] text-[#98A2B3]">
+                                <p className="m-mono text-ink-muted">
                                   Inicio
                                 </p>
-                                <p className="mt-1 text-[11px] font-medium text-[#445166]">
+                                <p className="mt-1 text-xs font-medium text-ink-2">
                                   {project.fecha_inicio
                                     ? formatCompactDate(project.fecha_inicio)
                                     : "Sin definir"}
                                 </p>
                               </div>
 
-                              <div className="h-7 w-px bg-[#E8ECF1]" />
+                              <div className="h-7 w-px bg-line-subtle" />
 
                               <div>
-                                <p className="text-[9px] font-semibold uppercase tracking-[0.14em] text-[#98A2B3]">
+                                <p className="m-mono text-ink-muted">
                                   Finalización
                                 </p>
-                                <p className="mt-1 text-[11px] font-medium text-[#445166]">
+                                <p className="mt-1 text-xs font-medium text-ink-2">
                                   {nextProjectDate}
                                 </p>
                               </div>
 
-                              <div className="h-7 w-px bg-[#E8ECF1]" />
+                              <div className="h-7 w-px bg-line-subtle" />
 
                               <div>
-                                <p className="text-[9px] font-semibold uppercase tracking-[0.14em] text-[#98A2B3]">
+                                <p className="m-mono text-ink-muted">
                                   Hitos
                                 </p>
-                                <p className="mt-1 text-[11px] font-medium text-[#445166]">
+                                <p className="mt-1 text-xs font-medium text-ink-2">
                                   {totalMilestones
                                     ? `${completedMilestones}/${totalMilestones} completados`
                                     : "Sin hitos"}
                                 </p>
                               </div>
 
-                              <div className="h-7 w-px bg-[#E8ECF1]" />
+                              <div className="h-7 w-px bg-line-subtle" />
 
                               <div>
-                                <p className="text-[9px] font-semibold uppercase tracking-[0.14em] text-[#98A2B3]">
+                                <p className="m-mono text-ink-muted">
                                   Actualización
                                 </p>
-                                <p className="mt-1 text-[11px] font-medium text-[#445166]">
+                                <p className="mt-1 text-xs font-medium text-ink-2">
                                   {formatCompactDate(project.updated_at)}
                                 </p>
                               </div>
                             </div>
 
-                            <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-[#EEF1F4] pt-4 text-[11px]">
-                              <span className="inline-flex items-center gap-1.5 text-[#7A8595]">
+                            <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-divider pt-4 text-xs">
+                              <span className="inline-flex items-center gap-1.5 text-ink-muted">
                                 <MessageSquare
-                                  className="h-3.5 w-3.5 text-[#9AA4B2]"
+                                  className="h-3.5 w-3.5 text-ink-muted"
                                   strokeWidth={1.7}
                                 />
                                 <span>Solicitud de cambio</span>
                                 <ChangeRequestPreviewBadge request={changeRequest} />
                               </span>
 
-                              <span className="hidden h-4 w-px bg-[#E5E9EE] sm:block" />
-                              <span className="inline-flex items-center gap-1.5 text-[#7A8595]">
+                              <span className="hidden h-4 w-px bg-line-subtle sm:block" />
+                              <span className="inline-flex items-center gap-1.5 text-ink-muted">
                                 <FileText
-                                  className="h-3.5 w-3.5 text-[#9AA4B2]"
+                                  className="h-3.5 w-3.5 text-ink-muted"
                                   strokeWidth={1.7}
                                 />
                                 {projectDocumentCounts[project.id] ?? 0}{" "}
@@ -2040,7 +1948,7 @@ const companyById = useMemo(() => {
                               <button
                                 type="button"
                                 onClick={() => openProject(project.id)}
-                                className="ml-auto inline-flex items-center gap-1.5 font-semibold text-[#173B8F] transition-all hover:gap-2 hover:text-[#102A66]"
+                                className="ml-auto inline-flex items-center gap-1.5 font-semibold text-brand-ink transition-all hover:gap-2 hover:text-brand-ink"
                               >
                                 Consultar proyecto
                                 <ArrowRight className="h-3.5 w-3.5" />
@@ -2052,9 +1960,9 @@ const companyById = useMemo(() => {
                             type="button"
                             onClick={() => openProject(project.id)}
                             aria-label={`Abrir ${project.nombre}`}
-                            className="flex w-[68px] shrink-0 flex-col items-center justify-center self-stretch gap-2 rounded-full outline-none transition-transform duration-200 hover:scale-[1.03] focus-visible:ring-2 focus-visible:ring-[#173B8F]/20 sm:w-[82px]"
+                            className="flex w-[68px] shrink-0 flex-col items-center justify-center self-stretch gap-2 rounded-full outline-none transition-transform duration-200 hover:scale-[1.03] focus-visible:ring-2 focus-visible:ring-brand/20 sm:w-[82px]"
                           >
-                            <span className="text-[8px] font-semibold uppercase tracking-[0.13em] text-[#98A2B3]">
+                            <span className="m-mono text-ink-muted">
                               Progreso
                             </span>
                             <ProjectProgressRing
@@ -2072,7 +1980,7 @@ const companyById = useMemo(() => {
             )}
           </section>
         </div>
-      </main>
+      </div>
     </div>
   );
 }
@@ -2087,14 +1995,14 @@ function ProjectStatCard({
   icon: ReactNode;
 }) {
   return (
-    <div className="rounded-xl border border-[#E3E8EE] bg-white px-4 py-4 shadow-[0_8px_30px_rgba(25,40,65,0.025)]">
+    <div className="rounded-xl border border-line-subtle bg-surface px-4 py-4 shadow-none">
       <div className="flex items-center justify-between">
-        <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#8A95A5]">
+        <span className="m-mono text-ink-muted">
           {label}
         </span>
-        <span className="text-[#718096]">{icon}</span>
+        <span className="text-ink-muted">{icon}</span>
       </div>
-      <p className="mt-2 text-[23px] font-semibold tracking-tight text-[#26344A]">{value}</p>
+      <p className="mt-2 text-[23px] font-semibold tracking-tight text-ink">{value}</p>
     </div>
   );
 }
@@ -2359,7 +2267,7 @@ const [, setLocation] = useLocation();
   aria-label="Secciones del proyecto"
 >
       
-        <div className="mx-auto flex min-w-max items-center gap-1.5 rounded-[20px] border border-[#DDE4EC] bg-white p-1.5 shadow-[0_6px_24px_rgba(24,42,69,0.035)] lg:min-w-0">
+        <div className="mx-auto flex min-w-max items-center gap-1.5 rounded-2xl border border-line-subtle bg-surface p-1.5 shadow-none lg:min-w-0">
           {sections.map((section) => {
             const active = activeSection === section.id;
 
@@ -2368,23 +2276,24 @@ const [, setLocation] = useLocation();
                 key={section.id}
                 type="button"
                 onClick={() => setActiveSection(section.id)}
+                aria-pressed={active}
                 className={[
-                  "relative flex min-h-[46px] shrink-0 items-center justify-center gap-2 rounded-[14px] px-4 text-[11px] font-medium transition-all duration-200 sm:px-5 sm:text-[12px]",
+                  "relative flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-2xl px-4 text-[13px] font-medium transition-colors duration-150 sm:px-5",
                   active
-                    ? "bg-[#173B8F] font-semibold text-white shadow-[0_4px_12px_rgba(23,59,143,0.16)]"
-                    : "text-[#667386] hover:bg-[#F6F8FA] hover:text-[#173B8F]",
+                    ? "bg-brand-soft text-brand-ink"
+                    : "text-ink-muted hover:bg-surface-2 hover:text-ink",
                 ].join(" ")}
               >
                 <span>{section.label}</span>
 
                 <span
                   className={[
-                    "flex h-[20px] min-w-[20px] items-center justify-center rounded-full px-1.5 text-[9px] font-semibold leading-none transition-colors",
+                    "flex h-[20px] min-w-[20px] items-center justify-center rounded-full px-1.5 text-xs font-semibold leading-none transition-colors",
                     active
-                      ? "bg-white/15 text-white"
+                      ? "bg-brand text-on-brand"
                       : section.count > 0
-                        ? "bg-[#F1F4F8] text-[#687588]"
-                        : "bg-[#F8F9FB] text-[#A5AEB9]",
+                        ? "bg-surface-3 text-ink-2"
+                        : "bg-surface-2 text-ink-muted",
                   ].join(" ")}
                 >
                   {section.count}
@@ -2408,7 +2317,7 @@ const [, setLocation] = useLocation();
       title="Alcance del proyecto"
       action={
         scopeVersion ? (
-          <span className="text-[10px] text-[#98A2B3]">
+          <span className="text-xs text-ink-muted">
             Versión {scopeVersion.version_number}
           </span>
         ) : undefined
@@ -2416,9 +2325,9 @@ const [, setLocation] = useLocation();
     />
 
     {scopeLoading ? (
-      <div className="flex items-center justify-center gap-3 rounded-2xl border border-[#E1E7EE] bg-white px-6 py-12">
-        <Loader2 className="h-5 w-5 animate-spin text-[#173B8F]" />
-        <span className="text-sm text-[#667386]">
+      <div className="flex items-center justify-center gap-3 rounded-2xl border border-line-subtle bg-surface px-6 py-12">
+        <Loader2 className="h-5 w-5 animate-spin text-brand-ink" />
+        <span className="text-sm text-ink-2">
           Cargando el alcance del proyecto...
         </span>
       </div>
@@ -2433,19 +2342,19 @@ const [, setLocation] = useLocation();
     ) : (
       <div className="space-y-5">
         {/* Estado del alcance */}
-        <div className="rounded-2xl border border-[#E1E7EE] bg-white p-5 shadow-[0_4px_18px_rgba(24,42,69,0.025)] sm:p-6">
+        <div className="rounded-2xl border border-line-subtle bg-surface p-5 shadow-none sm:p-6">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
             <div className="flex items-start gap-3">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#F1F4FA] text-[#173B8F]">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-surface-3 text-brand-ink">
                 <FileText className="h-5 w-5" />
               </div>
 
               <div>
-                <h3 className="text-sm font-semibold text-[#243247]">
+                <h3 className="text-sm font-semibold text-ink">
                   Documento oficial del alcance
                 </h3>
 
-                <p className="mt-1 text-xs leading-5 text-[#778396]">
+                <p className="mt-1 text-xs leading-5 text-ink-muted">
                   Versión {scopeVersion.version_number}
                   {scopeVersion.published_at
                     ? ` · Publicado el ${new Date(
@@ -2458,14 +2367,14 @@ const [, setLocation] = useLocation();
 
             <span
               className={[
-                "inline-flex w-fit items-center rounded-full px-3 py-1.5 text-[11px] font-semibold",
+                "inline-flex w-fit items-center rounded-full px-3 py-1.5 text-xs font-semibold",
                 scopeVersion.status === "accepted"
-                  ? "bg-emerald-50 text-emerald-700"
+                  ? "bg-success-bg text-success"
                   : scopeVersion.status === "changes_requested"
-                    ? "bg-amber-50 text-amber-700"
+                    ? "bg-warning-bg text-warning"
                     : scopeVersion.status === "pending_client"
-                      ? "bg-blue-50 text-blue-700"
-                      : "bg-gray-100 text-gray-600",
+                      ? "bg-brand-soft text-brand-ink"
+                      : "bg-surface-3 text-ink-2",
               ].join(" ")}
             >
               {scopeVersion.status === "accepted"
@@ -2478,8 +2387,8 @@ const [, setLocation] = useLocation();
             </span>
           </div>
 
-          <div className="mt-5 border-t border-[#EEF1F4] pt-5">
-            <p className="text-sm leading-6 text-[#667386]">
+          <div className="mt-5 border-t border-divider pt-5">
+            <p className="text-sm leading-6 text-ink-2">
               Consulta el documento para conocer los objetivos,
               los trabajos incluidos y excluidos, los entregables,
               las condiciones y las responsabilidades acordadas
@@ -2488,7 +2397,7 @@ const [, setLocation] = useLocation();
 
             <Button
   type="button"
-  className="mt-4 bg-[#173B8F] text-white hover:bg-[#102A66]"
+  className="mt-4 bg-brand text-on-brand hover:bg-brand-hover"
   onClick={async () => {
     if (!scopeVersion?.document_path) {
       toast.error("No hay un PDF oficial disponible.");
@@ -2557,12 +2466,12 @@ setScopePdfOpened(true);
 
         {/* Aceptación del alcance */}
         {scopeVersion.status === "pending_client" && (
-          <div className="rounded-2xl border border-[#DDE4EC] bg-white p-5 shadow-[0_4px_18px_rgba(24,42,69,0.025)] sm:p-6">
-            <h3 className="text-sm font-semibold text-[#243247]">
+          <div className="rounded-2xl border border-line-subtle bg-surface p-5 shadow-none sm:p-6">
+            <h3 className="text-sm font-semibold text-ink">
               Revisión y aceptación
             </h3>
 
-            <p className="mt-2 text-sm leading-6 text-[#667386]">
+            <p className="mt-2 text-sm leading-6 text-ink-2">
               Revisa el PDF oficial antes de aceptar el alcance.
               La aceptación quedará registrada para esta versión
               concreta del documento.
@@ -2572,8 +2481,8 @@ setScopePdfOpened(true);
   className={[
     "mt-5 flex items-start gap-3 rounded-xl border p-4 transition-colors",
     scopePdfOpened
-      ? "cursor-pointer border-[#E1E7EE] bg-[#FAFBFD]"
-      : "cursor-not-allowed border-[#E8ECF1] bg-[#F5F7FA] opacity-70",
+      ? "cursor-pointer border-line-subtle bg-surface-2"
+      : "cursor-not-allowed border-line-subtle bg-surface-2 opacity-70",
   ].join(" ")}
 >
   <input
@@ -2583,14 +2492,14 @@ setScopePdfOpened(true);
     onChange={(event) =>
       setScopeAcknowledged(event.target.checked)
     }
-    className="mt-1 h-4 w-4 accent-[#173B8F] disabled:cursor-not-allowed"
+    className="mt-1 h-4 w-4 accent-brand-ink disabled:cursor-not-allowed"
   />
 
-  <span className="text-sm leading-6 text-[#465469]">
+  <span className="text-sm leading-6 text-ink-2">
     He leído el PDF oficial del alcance y acepto
     el contenido de esta versión.
     {!scopePdfOpened && (
-      <span className="mt-1 block text-xs text-[#8792A2]">
+      <span className="mt-1 block text-xs text-ink-muted">
         Primero debes abrir el PDF oficial para poder confirmar la lectura.
       </span>
     )}
@@ -2604,7 +2513,7 @@ setScopePdfOpened(true);
   !scopeAcknowledged ||
   scopeSubmitting
 }
-              className="mt-4 bg-[#173B8F] text-white hover:bg-[#102A66]"
+              className="mt-4 bg-brand text-on-brand hover:bg-brand-hover"
               onClick={async () => {
   if (
     !scopePdfOpened ||
@@ -2700,12 +2609,12 @@ toast.success(
             </Button>
 
             {/* Solicitud de cambios */}
-            <div className="mt-7 border-t border-[#EEF1F4] pt-5">
-              <h4 className="text-sm font-semibold text-[#243247]">
+            <div className="mt-7 border-t border-divider pt-5">
+              <h4 className="text-sm font-semibold text-ink">
                 ¿Necesitas modificar algún aspecto?
               </h4>
 
-              <p className="mt-2 text-sm leading-6 text-[#667386]">
+              <p className="mt-2 text-sm leading-6 text-ink-2">
                 Explica qué puntos del alcance deben revisarse.
                 El equipo de Modira recibirá tu solicitud.
               </p>
@@ -2718,10 +2627,10 @@ toast.success(
                 rows={4}
                 maxLength={5000}
                 placeholder="Describe los cambios que necesitas..."
-                className="mt-4 w-full resize-y rounded-xl border border-[#DDE4EC] bg-white px-4 py-3 text-sm text-[#243247] outline-none transition focus:border-[#173B8F] focus:ring-2 focus:ring-[#173B8F]/10"
+                className="mt-4 w-full resize-y rounded-xl border border-line-subtle bg-surface px-4 py-3 text-sm text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/10"
               />
 
-              <p className="mt-1 text-right text-xs text-[#98A2B3]">
+              <p className="mt-1 text-right text-xs text-ink-muted">
                 {scopeComments.length}/5000 caracteres
               </p>
 
@@ -2733,7 +2642,7 @@ toast.success(
                   scopeComments.trim().length < 10 ||
                   scopeComments.trim().length > 5000
                 }
-                className="mt-3 border-[#DDE4EC] text-[#465469]"
+                className="mt-3 border-line-subtle text-ink-2"
                 onClick={async () => {
                   if (
                     scopeSubmitting ||
@@ -2799,18 +2708,18 @@ setScopeAcknowledged(false);
 
         {/* Estado cuando el cliente ya ha aceptado */}
         {scopeVersion.status === "accepted" && (
-          <div className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-5 sm:p-6">
+          <div className="rounded-2xl border border-success-line bg-success-bg/60 p-5 sm:p-6">
             <div className="flex items-start gap-3">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-success-bg text-success">
                 <Check className="h-5 w-5" />
               </div>
 
               <div>
-                <h3 className="text-sm font-semibold text-emerald-800">
+                <h3 className="text-sm font-semibold text-success">
                   Alcance aceptado
                 </h3>
 
-                <p className="mt-1 text-sm leading-6 text-emerald-800/80">
+                <p className="mt-1 text-sm leading-6 text-success/80">
                   Esta versión del alcance ya ha sido aceptada.
                   Puedes volver a consultar el PDF oficial cuando
                   lo necesites.
@@ -2822,12 +2731,12 @@ setScopeAcknowledged(false);
 
         {/* Estado cuando ya se han solicitado cambios */}
         {scopeVersion.status === "changes_requested" && (
-          <div className="rounded-2xl border border-amber-200 bg-amber-50/60 p-5 sm:p-6">
-            <h3 className="text-sm font-semibold text-amber-800">
+          <div className="rounded-2xl border border-warning-line bg-warning-bg/60 p-5 sm:p-6">
+            <h3 className="text-sm font-semibold text-warning">
               Solicitud de cambios enviada
             </h3>
 
-            <p className="mt-1 text-sm leading-6 text-amber-800/80">
+            <p className="mt-1 text-sm leading-6 text-warning/80">
               El equipo de Modira debe revisar los cambios solicitados.
               Cuando publique una nueva versión del alcance, podrás
               consultar el nuevo documento y revisarlo.
@@ -2844,7 +2753,7 @@ setScopeAcknowledged(false);
             eyebrow="Comunicación"
             title="Novedades"
             action={
-              <span className="text-[10px] text-[#98A2B3]">
+              <span className="text-xs text-ink-muted">
                 {updates.length}{" "}
                 {updates.length === 1 ? "actualización" : "actualizaciones"}
               </span>
@@ -2858,15 +2767,15 @@ setScopeAcknowledged(false);
               description="Las novedades que el equipo publique para ti aparecerán aquí."
             />
           ) : (
-            <div className="overflow-hidden rounded-2xl border border-[#E1E7EE] bg-white shadow-[0_4px_18px_rgba(24,42,69,0.025)]">
-              <div className="divide-y divide-[#EEF1F4]">
+            <div className="overflow-hidden rounded-2xl border border-line-subtle bg-surface shadow-none">
+              <div className="divide-y divide-divider">
                 {updates.map((update, index) => (
                   <article
                     key={update.id}
-                    className="group px-5 py-5 transition-colors hover:bg-[#FBFCFE] sm:px-6 sm:py-6"
+                    className="group px-5 py-5 transition-colors hover:bg-surface-2 sm:px-6 sm:py-6"
                   >
                     <div className="flex items-start gap-4">
-                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F2F5F9] text-[#173B8F]">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface-3 text-brand-ink">
                         <MessageSquare
                           className="h-4 w-4"
                           strokeWidth={1.65}
@@ -2875,21 +2784,21 @@ setScopeAcknowledged(false);
 
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-                          <p className="text-[9px] font-semibold uppercase tracking-[0.15em] text-[#8A95A5]">
+                          <p className="m-mono text-ink-muted">
                             Actualización{" "}
                             {String(index + 1).padStart(2, "0")}
                           </p>
 
-                          <time className="text-[10px] font-medium text-[#98A2B3]">
+                          <time className="text-xs font-medium text-ink-muted">
                             {formatCompactDate(update.created_at)}
                           </time>
                         </div>
 
-                        <h3 className="mt-1.5 text-[14px] font-semibold tracking-tight text-[#26364D] sm:text-[15px]">
+                        <h3 className="mt-1.5 text-[14px] font-semibold tracking-tight text-ink sm:text-[15px]">
                           {update.titulo}
                         </h3>
 
-                        <p className="mt-2.5 whitespace-pre-wrap text-[12px] leading-6 text-[#718096]">
+                        <p className="mt-2.5 whitespace-pre-wrap text-[12px] leading-6 text-ink-muted">
                           {update.contenido}
                         </p>
                       </div>
@@ -2911,7 +2820,7 @@ setScopeAcknowledged(false);
             eyebrow="Archivos"
             title="Documentos del proyecto"
             action={
-              <span className="text-[10px] text-[#98A2B3]">
+              <span className="text-xs text-ink-muted">
                 {documents.length}{" "}
                 {documents.length === 1 ? "documento" : "documentos"}
               </span>
@@ -2925,15 +2834,15 @@ setScopeAcknowledged(false);
               description="Los documentos asociados al proyecto aparecerán aquí."
             />
           ) : (
-            <div className="overflow-hidden rounded-2xl border border-[#E1E7EE] bg-white shadow-[0_4px_18px_rgba(24,42,69,0.025)]">
-              <div className="divide-y divide-[#EEF1F4]">
+            <div className="overflow-hidden rounded-2xl border border-line-subtle bg-surface shadow-none">
+              <div className="divide-y divide-divider">
                 {documents.map((document) => (
                   <div
                     key={document.id}
-                    className="group flex flex-col gap-4 px-5 py-4 transition-colors hover:bg-[#FBFCFE] sm:flex-row sm:items-center sm:px-6"
+                    className="group flex flex-col gap-4 px-5 py-4 transition-colors hover:bg-surface-2 sm:flex-row sm:items-center sm:px-6"
                   >
                     <div className="flex min-w-0 flex-1 items-center gap-3.5">
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#F3F5F8] text-[#173B8F]">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-surface-3 text-brand-ink">
                         <FileText
                           className="h-4 w-4"
                           strokeWidth={1.65}
@@ -2941,16 +2850,16 @@ setScopeAcknowledged(false);
                       </div>
 
                       <div className="min-w-0">
-                        <p className="truncate text-[12px] font-semibold text-[#34445A]">
+                        <p className="truncate text-[12px] font-semibold text-ink">
                           {document.file_name}
                         </p>
 
-                        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[9px] text-[#98A2B3]">
+                        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-muted">
                           <span>
                             {formatFileSize(document.file_size)}
                           </span>
 
-                          <span className="hidden h-3 w-px bg-[#E2E7EC] sm:block" />
+                          <span className="hidden h-3 w-px bg-line-subtle sm:block" />
 
                           <span>
                             {formatCompactDate(document.created_at)}
@@ -2962,7 +2871,7 @@ setScopeAcknowledged(false);
                     <button
                       type="button"
                       onClick={() => onOpenProjectDocument(document)}
-                      className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-[#DCE2E9] bg-white px-3.5 py-2 text-[10px] font-semibold text-[#173B8F] transition-colors hover:border-[#C8D2DE] hover:bg-[#F7F9FB]"
+                      className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-line-subtle bg-surface px-3.5 py-2 text-xs font-semibold text-brand-ink transition-colors hover:border-line hover:bg-surface-2"
                     >
                       Abrir documento
                       <ArrowRight
@@ -2990,7 +2899,7 @@ setScopeAcknowledged(false);
               <button
                 type="button"
                 onClick={onOpenChangeRequest}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#173B8F] px-3.5 py-2 text-[10px] font-semibold text-white transition-colors hover:bg-[#102A66]"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3.5 py-2 text-xs font-semibold text-on-brand transition-colors hover:bg-brand-hover"
               >
                 Solicitar un cambio
                 <ArrowRight
@@ -3015,18 +2924,18 @@ setScopeAcknowledged(false);
                 return (
                   <article
                     key={request.id}
-                    className="rounded-2xl border border-[#E1E7EE] bg-white px-5 py-5 shadow-[0_4px_18px_rgba(24,42,69,0.025)] sm:px-6 sm:py-6"
+                    className="rounded-2xl border border-line-subtle bg-surface px-5 py-5 shadow-none sm:px-6 sm:py-6"
                   >
                     <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <p className="text-[12px] font-semibold text-[#34445A]">
+                          <p className="text-[12px] font-semibold text-ink">
                             Solicitud de cambio
                           </p>
 
                           <span
                             className={[
-                              "rounded-full border px-2.5 py-1 text-[9px] font-semibold",
+                              "rounded-full border px-2.5 py-1 text-xs font-semibold",
                               changeRequestClasses(request.status),
                             ].join(" ")}
                           >
@@ -3034,35 +2943,35 @@ setScopeAcknowledged(false);
                           </span>
                         </div>
 
-                        <p className="mt-2 whitespace-pre-wrap text-[12px] leading-5 text-[#718096]">
+                        <p className="mt-2 whitespace-pre-wrap text-[12px] leading-5 text-ink-muted">
                           {request.description}
                         </p>
                       </div>
 
                       <div className="shrink-0 text-left sm:text-right">
-                        <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-[#98A2B3]">
+                        <p className="m-mono text-ink-muted">
                           Solicitud
                         </p>
-                        <p className="mt-1 text-[10px] font-medium text-[#445166]">
+                        <p className="mt-1 text-xs font-medium text-ink-2">
                           {formatCompactDate(request.created_at)}
                         </p>
                       </div>
                     </div>
 
                     {request.review_notes && (
-                      <div className="mt-5 border-t border-[#EEF1F4] pt-4">
-                        <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-[#98A2B3]">
+                      <div className="mt-5 border-t border-divider pt-4">
+                        <p className="m-mono text-ink-muted">
                           Respuesta de Modira
                         </p>
 
-                        <p className="mt-1.5 whitespace-pre-wrap text-[11px] leading-5 text-[#718096]">
+                        <p className="mt-1.5 whitespace-pre-wrap text-xs leading-5 text-ink-muted">
                           {request.review_notes}
                         </p>
                       </div>
                     )}
 
                     {status === "pending" && (
-                      <div className="mt-4 flex items-center gap-2 border-t border-[#EEF1F4] pt-4 text-[10px] text-[#98A2B3]">
+                      <div className="mt-4 flex items-center gap-2 border-t border-divider pt-4 text-xs text-ink-muted">
                         <Clock3
                           className="h-3.5 w-3.5"
                           strokeWidth={1.7}
@@ -3077,7 +2986,7 @@ setScopeAcknowledged(false);
           )}
 
           {pendingChangeRequests > 0 && (
-            <p className="mt-3 text-[10px] text-[#98A2B3]">
+            <p className="mt-3 text-xs text-ink-muted">
               {pendingChangeRequests}{" "}
               {pendingChangeRequests === 1
                 ? "solicitud requiere"
@@ -3097,7 +3006,7 @@ setScopeAcknowledged(false);
             eyebrow="Propuesta económica"
             title="Presupuestos vinculados"
             action={
-              <span className="text-[10px] text-[#98A2B3]">
+              <span className="text-xs text-ink-muted">
                 {quotations.length}{" "}
                 {quotations.length === 1 ? "presupuesto" : "presupuestos"}
               </span>
@@ -3125,7 +3034,7 @@ const quotationServices = getQuotationServices(
                 return (
                   <article
                     key={quotation.id}
-                    className="overflow-hidden rounded-2xl border border-[#E1E7EE] bg-white shadow-[0_4px_18px_rgba(24,42,69,0.025)]"
+                    className="overflow-hidden rounded-2xl border border-line-subtle bg-surface shadow-none"
                   >
                     <div className="px-5 py-5 sm:px-6 sm:py-6">
   <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:justify-between">
@@ -3135,13 +3044,13 @@ const quotationServices = getQuotationServices(
 
       {/* CABECERA */}
       <div className="flex flex-wrap items-center gap-2.5">
-        <span className="text-[10px] font-semibold uppercase tracking-[0.13em] text-[#8A95A5]">
+        <span className="m-mono text-ink-muted">
           {quotation.numero_presupuesto}
         </span>
 
         <span
           className={[
-            "rounded-full border px-2.5 py-1 text-[9px] font-semibold",
+            "rounded-full border px-2.5 py-1 text-xs font-semibold",
             projectStatusClasses(quotation.estado),
           ].join(" ")}
         >
@@ -3149,25 +3058,25 @@ const quotationServices = getQuotationServices(
         </span>
 
         {quotation.quotation_version && (
-          <span className="text-[9px] text-[#A0A9B6]">
+          <span className="text-xs text-ink-muted">
             v{quotation.quotation_version}
           </span>
         )}
       </div>
 
       {/* TÍTULO */}
-      <h3 className="mt-3 text-[16px] font-semibold tracking-tight text-[#26364D]">
+      <h3 className="mt-3 text-[16px] font-semibold tracking-tight text-ink">
         {quotation.titulo || "Presupuesto"}
       </h3>
 
       {/* DESCRIPCIÓN */}
       {quotation.descripcion_detallada && (
         <div className="mt-4">
-          <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-[#98A2B3]">
+          <p className="m-mono text-ink-muted">
             Descripción
           </p>
 
-          <p className="mt-1.5 max-w-4xl whitespace-pre-line text-[11px] leading-5 text-[#718096]">
+          <p className="mt-1.5 max-w-4xl whitespace-pre-line text-xs leading-5 text-ink-muted">
             {quotation.descripcion_detallada}
           </p>
         </div>
@@ -3176,11 +3085,11 @@ const quotationServices = getQuotationServices(
       {/* SERVICIOS */}
       <div className="mt-5">
         <div className="flex items-center gap-2">
-          <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-[#98A2B3]">
+          <p className="m-mono text-ink-muted">
             Servicios incluidos
           </p>
 
-          <span className="rounded-full bg-[#F1F4F8] px-2 py-0.5 text-[9px] font-semibold text-[#687588]">
+          <span className="rounded-full bg-surface-3 px-2 py-0.5 text-xs font-semibold text-ink-2">
             {quotationServices.length}
           </span>
         </div>
@@ -3195,14 +3104,14 @@ const quotationServices = getQuotationServices(
               return (
                 <div
                   key={index}
-                  className="flex flex-col gap-2 rounded-xl border border-[#EEF1F4] bg-[#FAFBFD] px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+                  className="flex flex-col gap-2 rounded-xl border border-divider bg-surface-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
                 >
                   <div className="min-w-0">
-                    <p className="text-[11px] font-semibold text-[#34445A]">
+                    <p className="text-xs font-semibold text-ink">
                       {service.descripcion || "Servicio"}
                     </p>
 
-                    <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[10px] text-[#7A8595]">
+                    <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-muted">
                       <span>
                         Cantidad: {quantity}
                       </span>
@@ -3214,7 +3123,7 @@ const quotationServices = getQuotationServices(
                     </div>
                   </div>
 
-                  <span className="shrink-0 text-[11px] font-semibold text-[#26364D]">
+                  <span className="shrink-0 text-xs font-semibold text-ink">
                     {formatCurrency(serviceTotal)}
                   </span>
                 </div>
@@ -3222,61 +3131,61 @@ const quotationServices = getQuotationServices(
             })}
           </div>
         ) : (
-          <p className="mt-2 text-[10px] text-[#98A2B3]">
+          <p className="mt-2 text-xs text-ink-muted">
             No hay servicios incluidos.
           </p>
         )}
       </div>
 
       {/* DATOS ECONÓMICOS */}
-      <div className="mt-5 flex flex-wrap gap-x-7 gap-y-3 border-t border-[#EEF1F4] pt-4">
+      <div className="mt-5 flex flex-wrap gap-x-7 gap-y-3 border-t border-divider pt-4">
 
         <div>
-          <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-[#98A2B3]">
+          <p className="m-mono text-ink-muted">
             Emisión
           </p>
 
-          <p className="mt-1 text-[11px] font-medium text-[#445166]">
+          <p className="mt-1 text-xs font-medium text-ink-2">
             {formatCompactDate(quotation.fecha_emision)}
           </p>
         </div>
 
         <div>
-          <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-[#98A2B3]">
+          <p className="m-mono text-ink-muted">
             Validez
           </p>
 
-          <p className="mt-1 text-[11px] font-medium text-[#445166]">
+          <p className="mt-1 text-xs font-medium text-ink-2">
             {formatCompactDate(quotation.fecha_validez)}
           </p>
         </div>
 
         <div>
-          <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-[#98A2B3]">
+          <p className="m-mono text-ink-muted">
             Base imponible
           </p>
 
-          <p className="mt-1 text-[11px] font-medium text-[#445166]">
+          <p className="mt-1 text-xs font-medium text-ink-2">
             {formatCurrency(quotation.precio_base)}
           </p>
         </div>
 
         <div>
-          <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-[#98A2B3]">
+          <p className="m-mono text-ink-muted">
             IVA
           </p>
 
-          <p className="mt-1 text-[11px] font-medium text-[#445166]">
+          <p className="mt-1 text-xs font-medium text-ink-2">
             {quotation.iva_porcentaje ?? 0}%
           </p>
         </div>
 
         <div>
-          <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-[#98A2B3]">
+          <p className="m-mono text-ink-muted">
             Total
           </p>
 
-          <p className="mt-1 text-[11px] font-semibold text-[#26364D]">
+          <p className="mt-1 text-xs font-semibold text-ink">
             {formatCurrency(quotation.precio_total)}
           </p>
         </div>
@@ -3291,7 +3200,7 @@ const quotationServices = getQuotationServices(
         onClick={() =>
           setLocation("/area-cliente/presupuestos")
         }
-        className="inline-flex items-center gap-1.5 rounded-lg border border-[#DCE2E9] bg-white px-3.5 py-2 text-[10px] font-semibold text-[#173B8F] transition-colors hover:border-[#C8D2DE] hover:bg-[#F7F9FB]"
+        className="inline-flex items-center gap-1.5 rounded-lg border border-line-subtle bg-surface px-3.5 py-2 text-xs font-semibold text-brand-ink transition-colors hover:border-line hover:bg-surface-2"
       >
         Ir a presupuestos
         <ArrowRight
@@ -3322,7 +3231,7 @@ const quotationServices = getQuotationServices(
             eyebrow="Facturación"
             title="Facturas vinculadas"
             action={
-              <span className="text-[10px] text-[#98A2B3]">
+              <span className="text-xs text-ink-muted">
                 {formatCurrency(totalInvoiced)} facturado
               </span>
             }
@@ -3380,24 +3289,24 @@ const serviceQuantity = getInvoiceServiceQuantity(
                 return (
                   <article
                     key={invoice.id}
-                    className="overflow-hidden rounded-2xl border border-[#E1E7EE] bg-white shadow-[0_4px_18px_rgba(24,42,69,0.025)]"
+                    className="overflow-hidden rounded-2xl border border-line-subtle bg-surface shadow-none"
                   >
                     <div className="px-5 py-5 sm:px-6 sm:py-6">
                       <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2.5">
-                            <span className="text-[10px] font-semibold uppercase tracking-[0.13em] text-[#8A95A5]">
+                            <span className="m-mono text-ink-muted">
                               {invoice.numero_factura}
                             </span>
 
                             <span
                               className={[
-                                "rounded-full border px-2.5 py-1 text-[9px] font-semibold",
+                                "rounded-full border px-2.5 py-1 text-xs font-semibold",
                                 paid
-                                  ? "border-[#CDE8D8] bg-[#ECF8F1] text-[#247A49]"
+                                  ? "border-success-line bg-success-bg text-success"
                                   : invoice.estado === "vencida"
-                                    ? "border-[#F0D0D0] bg-[#FFF0F0] text-[#B53A3A]"
-                                    : "border-[#D8E1F5] bg-[#EEF3FF] text-[#173B8F]",
+                                    ? "border-danger-line bg-danger-bg text-danger"
+                                    : "border-line-subtle bg-brand-soft text-brand-ink",
                               ].join(" ")}
                             >
                               {paid
@@ -3407,11 +3316,11 @@ const serviceQuantity = getInvoiceServiceQuantity(
                           </div>
 <div className="mt-5">
   <div className="flex items-center gap-2">
-    <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-[#98A2B3]">
+    <p className="m-mono text-ink-muted">
       Servicios facturados
     </p>
 
-    <span className="rounded-full bg-[#F1F4F8] px-2 py-0.5 text-[9px] font-semibold text-[#687588]">
+    <span className="rounded-full bg-surface-3 px-2 py-0.5 text-xs font-semibold text-ink-2">
       {invoiceServices.length}
     </span>
   </div>
@@ -3426,14 +3335,14 @@ const serviceQuantity = getInvoiceServiceQuantity(
         return (
           <div
             key={index}
-            className="flex flex-col gap-2 rounded-xl border border-[#EEF1F4] bg-[#FAFBFD] px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+            className="flex flex-col gap-2 rounded-xl border border-divider bg-surface-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
           >
             <div className="min-w-0">
-              <p className="text-[11px] font-semibold text-[#34445A]">
+              <p className="text-xs font-semibold text-ink">
                 {service.descripcion || "Servicio"}
               </p>
 
-              <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[10px] text-[#7A8595]">
+              <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-muted">
                 <span>
                   Cantidad: {quantity}
                 </span>
@@ -3445,7 +3354,7 @@ const serviceQuantity = getInvoiceServiceQuantity(
               </div>
             </div>
 
-            <span className="shrink-0 text-[11px] font-semibold text-[#26364D]">
+            <span className="shrink-0 text-xs font-semibold text-ink">
               {formatCurrency(serviceTotal)}
             </span>
           </div>
@@ -3453,75 +3362,75 @@ const serviceQuantity = getInvoiceServiceQuantity(
       })}
     </div>
   ) : (
-    <p className="mt-2 text-[10px] text-[#98A2B3]">
+    <p className="mt-2 text-xs text-ink-muted">
       No hay servicios estructurados asociados a esta factura.
     </p>
   )}
 </div>
-                          <h3 className="mt-3 text-[16px] font-semibold tracking-tight text-[#26364D]">
+                          <h3 className="mt-3 text-[16px] font-semibold tracking-tight text-ink">
   {linkedQuotation?.titulo || "Factura"}
 </h3>
 
 {linkedQuotation?.descripcion_detallada ? (
   <div className="mt-4">
-    <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-[#98A2B3]">
+    <p className="m-mono text-ink-muted">
       Descripción
     </p>
 
-    <p className="mt-1.5 max-w-4xl whitespace-pre-line text-[11px] leading-5 text-[#718096]">
+    <p className="mt-1.5 max-w-4xl whitespace-pre-line text-xs leading-5 text-ink-muted">
       {linkedQuotation.descripcion_detallada}
     </p>
   </div>
 ) : invoice.descripcion ? (
   <div className="mt-4">
-    <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-[#98A2B3]">
+    <p className="m-mono text-ink-muted">
       Descripción
     </p>
 
-    <p className="mt-1.5 max-w-4xl whitespace-pre-line text-[11px] leading-5 text-[#718096]">
+    <p className="mt-1.5 max-w-4xl whitespace-pre-line text-xs leading-5 text-ink-muted">
       {invoice.descripcion}
     </p>
   </div>
 ) : null}
 
-                          <div className="mt-5 flex flex-wrap gap-x-7 gap-y-3 border-t border-[#EEF1F4] pt-4">
+                          <div className="mt-5 flex flex-wrap gap-x-7 gap-y-3 border-t border-divider pt-4">
 
   <div>
-    <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-[#98A2B3]">
+    <p className="m-mono text-ink-muted">
       Emisión
     </p>
 
-    <p className="mt-1 text-[11px] font-medium text-[#445166]">
+    <p className="mt-1 text-xs font-medium text-ink-2">
       {formatCompactDate(invoice.fecha_emision)}
     </p>
   </div>
 
   <div>
-    <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-[#98A2B3]">
+    <p className="m-mono text-ink-muted">
       Vencimiento
     </p>
 
-    <p className="mt-1 text-[11px] font-medium text-[#445166]">
+    <p className="mt-1 text-xs font-medium text-ink-2">
       {formatCompactDate(invoice.fecha_vencimiento)}
     </p>
   </div>
 
   <div>
-    <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-[#98A2B3]">
+    <p className="m-mono text-ink-muted">
       Base imponible
     </p>
 
-    <p className="mt-1 text-[11px] font-medium text-[#445166]">
+    <p className="mt-1 text-xs font-medium text-ink-2">
       {formatCurrency(invoice.subtotal)}
     </p>
   </div>
 
   <div>
-    <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-[#98A2B3]">
+    <p className="m-mono text-ink-muted">
       IVA
     </p>
 
-    <p className="mt-1 text-[11px] font-medium text-[#445166]">
+    <p className="mt-1 text-xs font-medium text-ink-2">
       {invoice.iva_aplicado
         ? `${invoice.iva_porcentaje ?? 0}%`
         : "No aplicado"}
@@ -3529,22 +3438,22 @@ const serviceQuantity = getInvoiceServiceQuantity(
   </div>
 
   <div>
-    <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-[#98A2B3]">
+    <p className="m-mono text-ink-muted">
       Importe
     </p>
 
-    <p className="mt-1 text-[11px] font-semibold text-[#26364D]">
+    <p className="mt-1 text-xs font-semibold text-ink">
       {formatCurrency(invoiceAmount)}
     </p>
   </div>
 
   {paidAmount > 0 && (
     <div>
-      <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-[#98A2B3]">
+      <p className="m-mono text-ink-muted">
         Pagado
       </p>
 
-      <p className="mt-1 text-[11px] font-medium text-[#247A49]">
+      <p className="mt-1 text-xs font-medium text-success">
         {formatCurrency(paidAmount)}
       </p>
     </div>
@@ -3556,7 +3465,7 @@ const serviceQuantity = getInvoiceServiceQuantity(
   onClick={() =>
     setLocation("/area-cliente/facturacion")
   }
-  className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-[#DCE2E9] bg-white px-3.5 py-2 text-[10px] font-semibold text-[#173B8F] transition-colors hover:border-[#C8D2DE] hover:bg-[#F7F9FB]"
+  className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-line-subtle bg-surface px-3.5 py-2 text-xs font-semibold text-brand-ink transition-colors hover:border-line hover:bg-surface-2"
 >
   Ir a facturación
   <ArrowRight
@@ -3570,7 +3479,7 @@ const serviceQuantity = getInvoiceServiceQuantity(
                             onClick={() =>
                               onOpenInvoiceDocument(invoice)
                             }
-                            className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-[#DCE2E9] bg-white px-3.5 py-2 text-[10px] font-semibold text-[#173B8F] transition-colors hover:border-[#C8D2DE] hover:bg-[#F7F9FB]"
+                            className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-line-subtle bg-surface px-3.5 py-2 text-xs font-semibold text-brand-ink transition-colors hover:border-line hover:bg-surface-2"
                           >
                             Ver factura
                             <ArrowRight
@@ -3588,12 +3497,12 @@ const serviceQuantity = getInvoiceServiceQuantity(
           )}
 
           {invoices.length > 0 && totalPaid > 0 && (
-            <div className="mt-4 flex items-center justify-between border-t border-[#EEF1F4] pt-4">
-              <span className="text-[10px] text-[#98A2B3]">
+            <div className="mt-4 flex items-center justify-between border-t border-divider pt-4">
+              <span className="text-xs text-ink-muted">
                 Total recibido
               </span>
 
-              <span className="text-[12px] font-semibold text-[#247A49]">
+              <span className="text-[12px] font-semibold text-success">
                 {formatCurrency(totalPaid)}
               </span>
             </div>
@@ -3604,6 +3513,23 @@ const serviceQuantity = getInvoiceServiceQuantity(
   );
 }
 
+
+/** Colores de hito/anillo por estado del proyecto (variables del tema). */
+function milestoneAccent(status: string | null | undefined) {
+  switch (status) {
+    case "Activo":
+      return { solid: "var(--m-brand)", soft: "var(--m-brand-soft)", text: "var(--m-brand-ink)", ink: "var(--m-on-brand)" };
+    case "Aprobado":
+    case "En servicio":
+    case "Completado":
+      return { solid: "var(--m-success-fill)", soft: "var(--m-success-bg)", text: "var(--m-success)", ink: "var(--m-on-navy)" };
+    case "Entregado":
+      return { solid: "var(--m-sched-dot)", soft: "var(--m-sched-bg)", text: "var(--m-sched)", ink: "var(--m-navy)" };
+    default:
+      // Pausado y Pendiente: ámbar de "esperando".
+      return { solid: "var(--m-warning-dot)", soft: "var(--m-warning-bg)", text: "var(--m-warning)", ink: "var(--m-navy)" };
+  }
+}
 
 function ProjectMilestoneTimeline({
   project,
@@ -3616,36 +3542,15 @@ function ProjectMilestoneTimeline({
   const completedCount = ordered.filter((milestone) => milestone.estado === "completado").length;
 const [selectedMilestone, setSelectedMilestone] =
   useState<Milestone | null>(null);
-  const accent =
-    project.estado === "Pausado"
-      ? {
-          solid: "#F59E0B",
-          soft: "#FFF7E8",
-          text: "#A56A00",
-        }
-      : project.estado === "Entregado"
-        ? {
-            solid: "#4B3E57",
-            soft: "#F3F1F8",
-            text: "#4B3E57",
-          }
-        : project.estado === "Completado"
-          ? {
-              solid: "#247A49",
-              soft: "#ECF8F1",
-              text: "#247A49",
-            }
-          : project.estado === "Activo"
-            ? {
-                solid: "#22C55E",
-                soft: "#ECF8F1",
-                text: "#247A49",
-              }
-            : {
-                solid: "#F59E0B",
-                soft: "#FFF7E8",
-                text: "#A56A00",
-              };
+  // Colores de la identidad: el avance activo usa el primario; los
+  // estados (completado, pausa/pendiente, entregado) su color fijo.
+  const accent = milestoneAccent(project.estado);
+  // El tramo completado se llena desde 0 al entrar.
+  const completedTrackPct = useFillOnMount(
+    ordered.length > 1
+      ? Math.min(100, (Math.max(completedCount - 1, 0) / (ordered.length - 1)) * 100)
+      : 0,
+  );
 
   return (
 
@@ -3657,15 +3562,15 @@ const [selectedMilestone, setSelectedMilestone] =
 
       {/* Fechas del proyecto */}
       <div className="flex items-center gap-2 text-right">
-  <span className="text-[12px] font-medium text-[#667386] sm:text-[12px]">
+  <span className="text-[12px] font-medium text-ink-2 sm:text-[12px]">
     {formatCompactDate(project.fecha_inicio)}
   </span>
 
-  <span className="text-[12px] text-[#AAB3BF] sm:text-[13px]">
+  <span className="text-[12px] text-ink-muted sm:text-[13px]">
     -
   </span>
 
-  <span className="text-[12px] font-medium text-[#667386] sm:text-[12px]">
+  <span className="text-[12px] font-medium text-ink-2 sm:text-[12px]">
     {formatCompactDate(project.fecha_fin)}
   </span>
 </div>
@@ -3673,15 +3578,15 @@ const [selectedMilestone, setSelectedMilestone] =
 
     {!ordered.length ? (
       <div className="px-0 py-10 text-center">
-        <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-[#F5F7FA] text-[#AAB3BF]">
+        <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-surface-2 text-ink-muted">
           <CalendarDays className="h-5 w-5" strokeWidth={1.6} />
         </span>
 
-        <p className="mt-3 text-[12px] font-semibold text-[#667386]">
+        <p className="mt-3 text-[12px] font-semibold text-ink-2">
           Todavía no hay hitos definidos
         </p>
 
-        <p className="mx-auto mt-1.5 max-w-md text-[11px] leading-5 text-[#98A2B3]">
+        <p className="mx-auto mt-1.5 max-w-md text-xs leading-5 text-ink-muted">
           Los hitos aparecerán aquí cuando el equipo de Modira los configure.
         </p>
       </div>
@@ -3693,21 +3598,13 @@ const [selectedMilestone, setSelectedMilestone] =
           {ordered.length > 1 && (
             <div
               aria-hidden="true"
-              className="absolute left-[23px] right-[23px] top-[22px] h-[3px] rounded-full bg-[#E8ECF1] sm:left-[24px] sm:right-[24px]"
+              className="absolute left-[23px] right-[23px] top-[22px] h-[3px] rounded-full bg-line-subtle sm:left-[24px] sm:right-[24px]"
             >
               {/* Tramo completado */}
               <div
-                className="h-full rounded-full transition-all duration-500"
+                className="h-full rounded-full transition-[width] duration-700 ease-[cubic-bezier(.2,.8,.2,1)]"
                 style={{
-                  width:
-                    ordered.length > 1
-                      ? `${Math.min(
-                          100,
-                          (Math.max(completedCount - 1, 0) /
-                            (ordered.length - 1)) *
-                            100
-                        )}%`
-                      : "0%",
+                  width: `${completedTrackPct}%`,
                   backgroundColor: accent.solid,
                 }}
               />
@@ -3738,9 +3635,10 @@ const [selectedMilestone, setSelectedMilestone] =
                   <div className="relative z-10 flex h-[46px] w-[46px] items-center justify-center">
                     {completed ? (
                       <span
-                        className="flex h-[46px] w-[46px] items-center justify-center rounded-full border-[4px] border-white text-white shadow-[0_2px_10px_rgba(24,42,69,0.12)]"
+                        className="flex h-[46px] w-[46px] items-center justify-center rounded-full border-[4px] border-surface shadow-none"
                         style={{
                           backgroundColor: accent.solid,
+                          color: accent.ink,
                         }}
                       >
                         <Check
@@ -3750,7 +3648,7 @@ const [selectedMilestone, setSelectedMilestone] =
                       </span>
                     ) : current ? (
                       <span
-                        className="relative flex h-[46px] w-[46px] items-center justify-center rounded-full border-[3px] bg-white shadow-[0_2px_10px_rgba(24,42,69,0.08)]"
+                        className="relative flex h-[46px] w-[46px] items-center justify-center rounded-full border-[3px] bg-surface shadow-none"
                         style={{
                           borderColor: accent.solid,
                         }}
@@ -3763,7 +3661,7 @@ const [selectedMilestone, setSelectedMilestone] =
                         />
                       </span>
                     ) : (
-                      <span className="flex h-[46px] w-[46px] items-center justify-center rounded-full border-[2px] border-[#D5DCE5] bg-white text-[11px] font-semibold text-[#8A95A5] shadow-[0_2px_8px_rgba(24,42,69,0.04)]">
+                      <span className="flex h-[46px] w-[46px] items-center justify-center rounded-full border-[2px] border-line bg-surface text-xs font-semibold text-ink-muted shadow-none">
                         {index + 1}
                       </span>
                     )}
@@ -3776,8 +3674,8 @@ const [selectedMilestone, setSelectedMilestone] =
                         className={[
                           "max-w-[170px] text-[12px] font-semibold leading-5 tracking-tight sm:max-w-[190px] sm:text-[13px]",
                           completed || current
-                            ? "text-[#26364D]"
-                            : "text-[#697587]",
+                            ? "text-ink"
+                            : "text-ink-2",
                         ].join(" ")}
                       >
                         {milestone.nombre}
@@ -3785,25 +3683,25 @@ const [selectedMilestone, setSelectedMilestone] =
 
                       <div className="mt-2 flex items-center justify-center gap-1.5">
                         <CalendarDays
-                          className="h-3 w-3 shrink-0 text-[#A1AAB7]"
+                          className="h-3 w-3 shrink-0 text-ink-muted"
                           strokeWidth={1.7}
                         />
 
-                        <span className="text-[9px] font-medium text-[#8994A4] sm:text-[10px]">
+                        <span className="text-xs font-medium text-ink-muted sm:text-xs">
                           {formatCompactDate(milestone.fecha_prevista)}
                         </span>
                       </div>
 
                       {milestone.descripcion && (
   <div className="mt-2 hidden w-full max-w-[clamp(95px,14vw,190px)] sm:block">
-    <p className="break-all line-clamp-2 text-[10px] leading-4 text-[#8994A4]">
+    <p className="break-all line-clamp-2 text-xs leading-4 text-ink-muted">
       {milestone.descripcion}
     </p>
 
     <button
       type="button"
       onClick={() => setSelectedMilestone(milestone)}
-      className="mt-1 text-[9px] font-semibold text-[#173B8F] transition-colors hover:text-[#102A66] hover:underline"
+      className="mt-1 text-xs font-semibold text-brand-ink transition-colors hover:text-brand-ink hover:underline"
     >
       Ver más
     </button>
@@ -3818,7 +3716,7 @@ const [selectedMilestone, setSelectedMilestone] =
         </div>
 
         {/* Descripciones en móvil */}
-        <div className="mt-7 space-y-3 border-t border-[#EEF1F4] pt-5 sm:hidden">
+        <div className="mt-7 space-y-3 border-t border-divider pt-5 sm:hidden">
           {ordered.map((milestone, index) => {
             const completed = milestone.estado === "completado";
             const current = milestone.estado === "en_curso";
@@ -3826,21 +3724,21 @@ const [selectedMilestone, setSelectedMilestone] =
             return (
               <div
                 key={milestone.id}
-                className="rounded-xl border border-[#EEF1F4] bg-[#FAFBFC] px-3.5 py-3"
+                className="rounded-xl border border-divider bg-surface-2 px-3.5 py-3"
               >
                 <div className="flex items-start gap-3">
                   <span
                     className={[
-                      "flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[9px] font-semibold",
+                      "flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold",
                       completed
-                        ? "text-white"
+                        ? ""
                         : current
-                          ? "border-2 bg-white"
-                          : "border border-[#D5DCE5] bg-white text-[#8A95A5]",
+                          ? "border-2 bg-surface"
+                          : "border border-line bg-surface text-ink-muted",
                     ].join(" ")}
                     style={
                       completed
-                        ? { backgroundColor: accent.solid }
+                        ? { backgroundColor: accent.solid, color: accent.ink }
                         : current
                           ? {
                               borderColor: accent.solid,
@@ -3857,20 +3755,20 @@ const [selectedMilestone, setSelectedMilestone] =
                   </span>
 
                   <div className="min-w-0">
-                    <p className="text-[11px] font-semibold text-[#34445A]">
+                    <p className="text-xs font-semibold text-ink">
                       {milestone.nombre}
                     </p>
 
                     {milestone.descripcion && (
   <div className="mt-1">
-    <p className="break-words line-clamp-3 text-[10px] leading-4 text-[#8994A4]">
+    <p className="break-words line-clamp-3 text-xs leading-4 text-ink-muted">
       {milestone.descripcion}
     </p>
 
     <button
       type="button"
       onClick={() => setSelectedMilestone(milestone)}
-      className="mt-1 text-[9px] font-semibold text-[#173B8F] hover:text-[#102A66] hover:underline"
+      className="mt-1 text-xs font-semibold text-brand-ink hover:text-brand-ink hover:underline"
     >
       Ver más
     </button>
@@ -3880,11 +3778,11 @@ const [selectedMilestone, setSelectedMilestone] =
                     {milestone.fecha_prevista && (
                       <div className="mt-1.5 flex items-center gap-1.5">
                         <CalendarDays
-                          className="h-3 w-3 text-[#A1AAB7]"
+                          className="h-3 w-3 text-ink-muted"
                           strokeWidth={1.7}
                         />
 
-                        <span className="text-[9px] font-medium text-[#8994A4]">
+                        <span className="text-xs font-medium text-ink-muted">
                           {formatCompactDate(milestone.fecha_prevista)}
                         </span>
                       </div>
@@ -3900,23 +3798,23 @@ const [selectedMilestone, setSelectedMilestone] =
   </div>
         {selectedMilestone && (
         <div
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-[#182230]/35 px-4 py-6 backdrop-blur-[2px]"
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-scrim px-4 py-6 backdrop-blur-[2px]"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) {
               setSelectedMilestone(null);
             }
           }}
         >
-          <div className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-[#E1E7EE] bg-white shadow-[0_18px_60px_rgba(24,42,69,0.18)]">
+          <div className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-line-subtle bg-surface shadow-none">
 
             {/* CABECERA */}
-            <div className="flex items-start justify-between border-b border-[#EEF1F4] px-6 py-5">
+            <div className="flex items-start justify-between border-b border-divider px-6 py-5">
               <div className="min-w-0 pr-4">
-                <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-[#7C8797]">
+                <p className="m-mono text-ink-muted">
                   Detalle del hito
                 </p>
 
-                <h3 className="mt-1.5 text-[18px] font-semibold tracking-tight text-[#26364D]">
+                <h3 className="mt-1.5 text-[18px] font-semibold tracking-tight text-ink">
                   {selectedMilestone.nombre}
                 </h3>
               </div>
@@ -3924,7 +3822,7 @@ const [selectedMilestone, setSelectedMilestone] =
               <button
                 type="button"
                 onClick={() => setSelectedMilestone(null)}
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#8A95A5] transition-colors hover:bg-[#F4F6F9] hover:text-[#26364D]"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-surface-3 hover:text-ink"
                 aria-label="Cerrar"
               >
                 <X className="h-4 w-4" strokeWidth={2} />
@@ -3936,17 +3834,17 @@ const [selectedMilestone, setSelectedMilestone] =
 
               {/* FECHA */}
               <div>
-                <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-[#98A2B3]">
+                <p className="m-mono text-ink-muted">
                   Fecha prevista
                 </p>
 
                 <div className="mt-1.5 flex items-center gap-2">
                   <CalendarDays
-                    className="h-3.5 w-3.5 text-[#8A95A5]"
+                    className="h-3.5 w-3.5 text-ink-muted"
                     strokeWidth={1.7}
                   />
 
-                  <span className="text-[12px] font-medium text-[#445166]">
+                  <span className="text-[12px] font-medium text-ink-2">
                     {formatCompactDate(
                       selectedMilestone.fecha_prevista,
                     )}
@@ -3956,13 +3854,13 @@ const [selectedMilestone, setSelectedMilestone] =
 
               {/* ESTADO */}
               <div>
-                <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-[#98A2B3]">
+                <p className="m-mono text-ink-muted">
                   Estado
                 </p>
 
                 <div className="mt-1.5">
                   <span
-                    className="inline-flex rounded-full px-2.5 py-1 text-[10px] font-semibold"
+                    className="inline-flex rounded-full px-2.5 py-1 text-xs font-semibold"
                     style={{
                       backgroundColor: accent.soft,
                       color: accent.text,
@@ -3979,12 +3877,12 @@ const [selectedMilestone, setSelectedMilestone] =
 
               {/* DESCRIPCIÓN */}
               <div>
-                <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-[#98A2B3]">
+                <p className="m-mono text-ink-muted">
                   Descripción
                 </p>
 
-                <div className="mt-2 rounded-xl border border-[#EEF1F4] bg-[#FAFBFC] px-4 py-4">
-                  <p className="whitespace-pre-wrap break-words text-[11px] leading-5 text-[#667386]">
+                <div className="mt-2 rounded-xl border border-divider bg-surface-2 px-4 py-4">
+                  <p className="whitespace-pre-wrap break-words text-xs leading-5 text-ink-2">
                     {selectedMilestone.descripcion ||
                       "Este hito no tiene una descripción."}
                   </p>
@@ -3993,11 +3891,11 @@ const [selectedMilestone, setSelectedMilestone] =
             </div>
 
             {/* PIE */}
-            <div className="flex justify-end border-t border-[#EEF1F4] bg-[#FAFBFD] px-6 py-4">
+            <div className="flex justify-end border-t border-divider bg-surface-2 px-6 py-4">
               <button
                 type="button"
                 onClick={() => setSelectedMilestone(null)}
-                className="rounded-lg bg-[#173B8F] px-4 py-2 text-[10px] font-semibold text-white transition-colors hover:bg-[#102A66]"
+                className="rounded-lg bg-brand px-4 py-2 text-xs font-semibold text-on-brand transition-colors hover:bg-brand-hover"
               >
                 Cerrar
               </button>
@@ -4022,28 +3920,22 @@ function ProjectProgressRing({
   const value = Math.max(0, Math.min(100, Math.round(percentage)));
   const radius = 48;
   const circumference = 2 * Math.PI * radius;
-  const offset = circumference - (value / 100) * circumference;
+  // Se llena desde 0 al montarse.
+  const shown = useFillOnMount(value);
+  const offset = circumference - (shown / 100) * circumference;
 
-  // El color se aplica directamente al SVG para que el anillo conserve
-  // siempre el color del estado aunque Tailwind purgue clases dinámicas.
-  const tone =
-    status === "Activo"
-      ? "#22C55E"
-      : status === "Pendiente"
-        ? "#F59E0B"
-        : status === "Pausado"
-          ? "#F59E0B"
-          : status === "Entregado"
-            ? "#4B3E57"
-            : "#247A49";
+  // Variables CSS del tema: siguen al modo claro/oscuro y al color primario.
+  const accent = milestoneAccent(status);
+  const tone = accent.solid;
+  const toneText = accent.text;
 
   const sizeClass = compact ? "h-[56px] w-[56px]" : "h-28 w-28";
   const valueClass = compact
-    ? "text-[12px] font-bold tracking-tight"
-    : "text-2xl font-semibold tracking-tight sm:text-3xl";
+    ? "m-num text-[13px]"
+    : "m-num text-[26px] sm:text-[30px]";
 
   return (
-    <div className={`relative ${sizeClass} shrink-0`} style={{ color: tone }}>
+    <div className={`relative ${sizeClass} shrink-0`}>
       <svg
         viewBox="0 0 120 120"
         className="h-full w-full -rotate-90"
@@ -4055,7 +3947,7 @@ function ProjectProgressRing({
           cy="60"
           r={radius}
           fill="none"
-          stroke="#E5E9EF"
+          stroke="var(--m-line-subtle)"
           strokeWidth={compact ? "5" : "6"}
         />
         <circle
@@ -4068,13 +3960,13 @@ function ProjectProgressRing({
           strokeLinecap="round"
           strokeDasharray={circumference}
           strokeDashoffset={offset}
-          className="transition-all duration-700 ease-out"
+          className="transition-[stroke-dashoffset] duration-700 ease-[cubic-bezier(.2,.8,.2,1)]"
         />
       </svg>
 
       <div className="absolute inset-0 flex items-center justify-center">
-        <span className={valueClass} style={{ color: tone }}>
-          {value}%
+        <span className={valueClass} style={{ color: toneText }} aria-hidden="true">
+          <CountUp value={value} duration={700} />%
         </span>
       </div>
     </div>
@@ -4084,17 +3976,20 @@ function ProjectProgressRing({
 function projectProgressBarClass(status: ProjectStatus) {
   switch (status) {
     case "Activo":
-      return "bg-[#22C55E]";
+      return "bg-success-fill";
     case "Pendiente":
-      return "bg-[#F59E0B]";
+      return "bg-warning-fill";
     case "Entregado":
-      return "bg-[#7A8595]";
+      return "bg-ink-muted";
+    case "Aprobado":
+    case "En servicio":
     case "Completado":
-      return "bg-[#4B3E57]";
+      return "bg-success-fill";
     case "Pausado":
-      return "bg-[#F59E0B]";
+    case "Aprobación pendiente":
+      return "bg-warning-fill";
     default:
-      return "bg-[#173B8F]";
+      return "bg-brand";
   }
 }
 
@@ -4105,7 +4000,7 @@ function ChangeRequestPreviewBadge({
 }) {
   if (!request) {
     return (
-      <span className="text-[10px] text-[#98A2B3]">
+      <span className="text-xs text-ink-muted">
         Sin solicitudes
       </span>
     );
@@ -4117,30 +4012,30 @@ function ChangeRequestPreviewBadge({
   > = {
     pending: {
       label: "Pendiente",
-      className: "text-[#A56A00]",
+      className: "text-warning",
     },
     in_review: {
       label: "En revisión",
-      className: "text-[#173B8F]",
+      className: "text-brand-ink",
     },
     accepted: {
       label: "Aceptada",
-      className: "text-[#247A49]",
+      className: "text-success",
     },
     rejected: {
       label: "Rechazada",
-      className: "text-[#B53A3A]",
+      className: "text-danger",
     },
     completed: {
       label: "Completada",
-      className: "text-[#4B3E57]",
+      className: "text-ink",
     },
   };
 
   const status = meta[request.status];
 
   return (
-    <span className={`text-[10px] font-semibold ${status.className}`}>
+    <span className={`text-xs font-semibold ${status.className}`}>
       {status.label}
     </span>
   );
@@ -4148,7 +4043,7 @@ function ChangeRequestPreviewBadge({
 
 function EmptyInlineProject({ text }: { text: string }) {
   return (
-    <div className="border-y border-[#EEF1F4] py-5 text-[11px] text-[#98A2B3]">
+    <div className="border-y border-divider py-5 text-xs text-ink-muted">
       {text}
     </div>
   );
@@ -4156,11 +4051,11 @@ function EmptyInlineProject({ text }: { text: string }) {
 
 function InfoMiniCard({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-md border border-[#EEF1F4] bg-[#FAFBFC] px-3 py-3">
-      <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-[#98A2B3]">
+    <div className="rounded-md border border-divider bg-surface-2 px-3 py-3">
+      <p className="m-mono text-ink-muted">
         {label}
       </p>
-      <p className="mt-1 truncate text-[11px] font-medium text-[#445166]" title={value}>
+      <p className="mt-1 truncate text-xs font-medium text-ink-2" title={value}>
         {value}
       </p>
     </div>
@@ -4177,12 +4072,12 @@ function SummaryRow({
   value: string;
 }) {
   return (
-    <div className="flex items-center justify-between border-b border-[#EEF1F4] pb-3 last:border-b-0 last:pb-0">
+    <div className="flex items-center justify-between border-b border-divider pb-3 last:border-b-0 last:pb-0">
       <div className="flex items-center gap-2.5">
-        <span className="text-[#7A8595]">{icon}</span>
-        <span className="text-[11px] text-[#718096]">{label}</span>
+        <span className="text-ink-muted">{icon}</span>
+        <span className="text-xs text-ink-muted">{label}</span>
       </div>
-      <span className="text-[12px] font-semibold text-[#344054]">{value}</span>
+      <span className="text-[12px] font-semibold text-ink">{value}</span>
     </div>
   );
 }
@@ -4197,12 +4092,12 @@ function EmptyPanel({
   description: string;
 }) {
   return (
-    <div className="border border-dashed border-[#D8DEE7] bg-white px-6 py-10 text-center">
-      <span className="mx-auto flex h-9 w-9 items-center justify-center bg-[#F3F5F8] text-[#8994A4]">
+    <div className="border border-dashed border-line bg-surface px-6 py-10 text-center">
+      <span className="mx-auto flex h-9 w-9 items-center justify-center bg-surface-3 text-ink-muted">
         {icon}
       </span>
-      <p className="mt-3 text-[12px] font-semibold text-[#344054]">{title}</p>
-      <p className="mx-auto mt-1.5 max-w-lg text-[11px] leading-5 text-[#8792A2]">
+      <p className="mt-3 text-[12px] font-semibold text-ink">{title}</p>
+      <p className="mx-auto mt-1.5 max-w-lg text-xs leading-5 text-ink-muted">
         {description}
       </p>
     </div>

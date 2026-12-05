@@ -1,5 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { AuthLayout } from "@/components/modira/AuthLayout";
 import { Input } from "@/components/ui/input";
 import { useLocation } from "wouter";
 import { AlertCircle, CheckCircle, Eye, EyeOff } from "lucide-react";
@@ -157,30 +158,30 @@ export default function ResetPassword() {
 
   if (checkingToken) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-white via-[#F5F7FA] to-white flex items-center justify-center p-4">
-        <Card className="w-full max-w-md border-2 border-gray-200 shadow-xl">
-          <div className="p-8 text-center">
-            <div className="inline-block animate-spin rounded-full h-12 w-12 border-b-2 border-[#1E3A8A]"></div>
+      <AuthLayout audience="client">
+      <div className="rounded-[10px] border border-line-subtle bg-surface">
+          <div className="p-6 text-center sm:p-8">
+            <div className="inline-block animate-spin rounded-full h-12 w-12 border-b-2 border-brand"></div>
 
-            <p className="mt-4 text-gray-600">
+            <p className="mt-4 text-ink-2">
               Verificando enlace...
             </p>
           </div>
-        </Card>
-      </div>
+        </div>
+    </AuthLayout>
     );
   }
 
   if (!validToken) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-white via-[#F5F7FA] to-white flex items-center justify-center p-4">
-        <Card className="w-full max-w-md border-2 border-gray-200 shadow-xl">
-          <div className="p-8">
-            <div className="mb-6 p-4 bg-red-50 border-l-4 border-red-500 rounded">
+      <AuthLayout audience="client">
+      <div className="rounded-[10px] border border-line-subtle bg-surface">
+          <div className="p-6 sm:p-8">
+            <div className="mb-6 p-4 bg-danger-bg border-l-4 border-danger rounded">
               <div className="flex gap-3">
-                <AlertCircle className="h-5 w-5 text-red-600 flex-shrink-0 mt-0.5" />
+                <AlertCircle className="h-5 w-5 text-danger flex-shrink-0 mt-0.5" />
 
-                <p className="text-sm text-red-700">
+                <p className="text-sm text-danger">
                   {error}
                 </p>
               </div>
@@ -188,39 +189,37 @@ export default function ResetPassword() {
 
             <Button
               onClick={() => setLocation("/auth")}
-              className="w-full bg-[#1E3A8A] hover:bg-[#1E3A8A]/90 text-white font-semibold py-2"
+              className="w-full bg-brand hover:bg-brand-hover/90 text-on-brand font-semibold py-2"
             >
               Volver al login
             </Button>
           </div>
-        </Card>
-      </div>
+        </div>
+    </AuthLayout>
     );
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-white via-[#F5F7FA] to-white flex items-center justify-center p-4">
-      <Card className="w-full max-w-md border-2 border-gray-200 shadow-xl">
-        <div className="p-8">
+    <AuthLayout audience="client">
+      <div className="rounded-[10px] border border-line-subtle bg-surface">
+        <div className="p-6 sm:p-8">
 
           {/* Header */}
           <div className="mb-8 text-center">
-            <h1 className="text-3xl font-bold text-[#1E3A8A] mb-2">
-              Modira
-            </h1>
+            <h1 className="m-h1 mb-1 text-ink">Nueva contraseña</h1>
 
-            <p className="text-gray-600">
+            <p className="text-ink-2">
               Establece una nueva contraseña
             </p>
           </div>
 
           {/* Error Alert */}
           {error && (
-            <div className="mb-6 p-4 bg-red-50 border-l-4 border-red-500 rounded">
+            <div className="mb-6 p-4 bg-danger-bg border-l-4 border-danger rounded">
               <div className="flex gap-3">
-                <AlertCircle className="h-5 w-5 text-red-600 flex-shrink-0 mt-0.5" />
+                <AlertCircle className="h-5 w-5 text-danger flex-shrink-0 mt-0.5" />
 
-                <p className="text-sm text-red-700">
+                <p className="text-sm text-danger">
                   {error}
                 </p>
               </div>
@@ -229,11 +228,11 @@ export default function ResetPassword() {
 
           {/* Success Alert */}
           {success && (
-            <div className="mb-6 p-4 bg-green-50 border-l-4 border-green-500 rounded">
+            <div className="mb-6 p-4 bg-success-bg border-l-4 border-success rounded">
               <div className="flex gap-3">
-                <CheckCircle className="h-5 w-5 text-green-600 flex-shrink-0 mt-0.5" />
+                <CheckCircle className="h-5 w-5 text-success flex-shrink-0 mt-0.5" />
 
-                <p className="text-sm text-green-700">
+                <p className="text-sm text-success">
                   {success}
                 </p>
               </div>
@@ -248,7 +247,7 @@ export default function ResetPassword() {
 
             {/* New Password */}
             <div>
-              <label className="block text-sm font-semibold text-gray-700 mb-2">
+              <label className="block text-sm font-semibold text-ink-2 mb-2">
                 Nueva contraseña
               </label>
 
@@ -273,7 +272,7 @@ export default function ResetPassword() {
                   onClick={() =>
                     setShowPassword(!showPassword)
                   }
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-700"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted hover:text-ink-2"
                   disabled={loading || authLoading}
                   aria-label={
                     showPassword
@@ -297,7 +296,7 @@ export default function ResetPassword() {
 
             {/* Confirm Password */}
             <div>
-              <label className="block text-sm font-semibold text-gray-700 mb-2">
+              <label className="block text-sm font-semibold text-ink-2 mb-2">
                 Confirmar contraseña
               </label>
 
@@ -328,7 +327,7 @@ export default function ResetPassword() {
                       !showConfirmPassword
                     )
                   }
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-700"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted hover:text-ink-2"
                   disabled={loading || authLoading}
                   aria-label={
                     showConfirmPassword
@@ -348,7 +347,7 @@ export default function ResetPassword() {
             {/* Submit */}
             <Button
               type="submit"
-              className="w-full bg-[#1E3A8A] hover:bg-[#1E3A8A]/90 text-white font-semibold py-2"
+              className="w-full bg-brand hover:bg-brand-hover/90 text-on-brand font-semibold py-2"
               disabled={loading || authLoading}
             >
               {loading || authLoading
@@ -357,11 +356,11 @@ export default function ResetPassword() {
             </Button>
 
             {/* Back to login */}
-            <p className="text-center text-sm text-gray-600 pt-4">
+            <p className="text-center text-sm text-ink-2 pt-4">
               <button
                 type="button"
                 onClick={() => setLocation("/auth")}
-                className="text-[#1E3A8A] hover:underline font-semibold"
+                className="text-brand-ink hover:underline font-semibold"
                 disabled={loading || authLoading}
               >
                 Volver al login
@@ -369,7 +368,7 @@ export default function ResetPassword() {
             </p>
           </form>
         </div>
-      </Card>
-    </div>
+      </div>
+    </AuthLayout>
   );
 }
