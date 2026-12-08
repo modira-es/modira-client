@@ -65,7 +65,7 @@ const STATUS: Record<HostingStatus, { label: string; tone: "success" | "warning"
   pending_setup: { label: "Pendiente de configurar", tone: "warning" },
   active: { label: "Activo", tone: "success" },
   cancel_scheduled: { label: "Baja al final del periodo", tone: "warning" },
-  included_in_maintenance: { label: "Incluido en tu mantenimiento", tone: "brand" },
+  included_in_maintenance: { label: "Incluido en tu mantenimiento", tone: "success" },
 };
 
 const CANCELLATION_STATUS: Record<string, string> = {

@@ -434,7 +434,7 @@ function TaskList({ coverage }: { coverage: ServiceCoverage }) {
     <div className="min-w-0">
       <SubTitle
         icon={ClipboardList}
-        aside={inProgress > 0 ? <StatusPill tone="brand">{plural(inProgress, "trabajo en curso", "trabajos en curso")}</StatusPill> : null}
+        aside={inProgress > 0 ? <StatusPill tone="success">{plural(inProgress, "trabajo en curso", "trabajos en curso")}</StatusPill> : null}
       >
         Trabajos realizados
       </SubTitle>

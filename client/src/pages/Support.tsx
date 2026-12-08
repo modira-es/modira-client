@@ -446,8 +446,10 @@ export default function Support() {
                                   ticket.estado === "abierto"
                                     ? "bg-warning-bg text-warning"
                                     : ticket.estado === "en_progreso"
-                                      ? "bg-brand-soft text-brand-ink"
-                                      : "bg-success-bg text-success"
+                                      ? "bg-success-bg text-success"
+                                      : ticket.estado === "cerrado"
+                                        ? "bg-sched-bg text-sched"
+                                        : "bg-success-bg text-success"
                                 }`}
                               >
                                 {STATUS_LABELS[ticket.estado] ?? ticket.estado}
@@ -590,7 +592,15 @@ export default function Support() {
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 py-6">
               <div className="space-y-6">
                 <div className="flex flex-wrap gap-2">
-                <span className="rounded-full border border-line-subtle bg-brand-soft px-2.5 py-1 m-mono text-brand-ink">
+                <span
+                  className={`rounded-full border px-2.5 py-1 m-mono ${
+                    selectedTicket.estado === "abierto"
+                      ? "border-warning-line bg-warning-bg text-warning"
+                      : selectedTicket.estado === "cerrado"
+                        ? "border-line-subtle bg-sched-bg text-sched"
+                        : "border-success-line bg-success-bg text-success"
+                  }`}
+                >
                   {STATUS_LABELS[selectedTicket.estado]}
                 </span>
                 <span className="rounded-full border border-line-subtle bg-surface-2 px-2.5 py-1 m-mono text-ink-2">

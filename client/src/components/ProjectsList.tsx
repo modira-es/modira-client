@@ -337,7 +337,7 @@ const statusLabel = (status: string) => {
 const projectStatusClasses = (status: string) => {
   switch (normalize(status)) {
     case "activo":
-      return "bg-brand-soft text-brand-ink border-line-subtle";
+      return "bg-success-bg text-success border-success-line";
     case "pausado":
     case "aprobación pendiente":
       return "bg-warning-bg text-warning border-warning-line";
@@ -357,7 +357,7 @@ const changeRequestClasses = (status: string) => {
     case "accepted":
       return "bg-success-bg text-success border-success-line";
     case "completed":
-      return "bg-brand-soft text-brand-ink border-line-subtle";
+      return "bg-success-bg text-success border-success-line";
     case "rejected":
       return "bg-danger-bg text-danger border-danger-line";
     case "in_review":
@@ -2377,7 +2377,7 @@ const [, setLocation] = useLocation();
                   : scopeVersion.status === "changes_requested"
                     ? "bg-warning-bg text-warning"
                     : scopeVersion.status === "pending_client"
-                      ? "bg-brand-soft text-brand-ink"
+                      ? "bg-warning-bg text-warning"
                       : "bg-surface-3 text-ink-2",
               ].join(" ")}
             >
@@ -3310,7 +3310,7 @@ const serviceQuantity = getInvoiceServiceQuantity(
                                   ? "border-success-line bg-success-bg text-success"
                                   : invoice.estado === "vencida"
                                     ? "border-danger-line bg-danger-bg text-danger"
-                                    : "border-line-subtle bg-brand-soft text-brand-ink",
+                                    : "border-warning-line bg-warning-bg text-warning",
                               ].join(" ")}
                             >
                               {paid
