@@ -19,7 +19,7 @@ import {
 
 import { useAuth } from "@/contexts/AuthContext";
 import { ModiraLogo } from "@/components/modira/ModiraLogo";
-import { AccentPicker, ThemeSegmented } from "@/components/modira/ThemeToggle";
+import { MenuAccentRadios, MenuThemeRadios } from "@/components/modira/ThemeToggle";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -238,12 +238,12 @@ export default function ClientShell({ children }: { children: React.ReactNode })
         <DropdownMenuSeparator />
         <div className="space-y-3 px-2.5 py-2">
           <div>
-            <p className="m-mono mb-2 text-ink-muted">Tema</p>
-            <ThemeSegmented showLabels className="w-full [&>button]:flex-1" />
+            <p className="m-mono mb-2 text-ink-muted" aria-hidden="true">Tema</p>
+            <MenuThemeRadios className="w-full" />
           </div>
           <div>
-            <p className="m-mono mb-2 text-ink-muted">Color principal</p>
-            <AccentPicker />
+            <p className="m-mono mb-2 text-ink-muted" aria-hidden="true">Color principal</p>
+            <MenuAccentRadios />
           </div>
         </div>
         <DropdownMenuSeparator />
