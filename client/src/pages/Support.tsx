@@ -61,8 +61,8 @@ function formatDate(value: string | null | undefined) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "—";
   return new Intl.DateTimeFormat("es-ES", {
-    day: "2-digit",
-    month: "2-digit",
+    day: "numeric",
+    month: "short",
     year: "numeric",
   }).format(date);
 }
@@ -72,8 +72,8 @@ function formatDateTime(value: string | null | undefined) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "—";
   return new Intl.DateTimeFormat("es-ES", {
-    day: "2-digit",
-    month: "2-digit",
+    day: "numeric",
+    month: "short",
     year: "numeric",
     hour: "2-digit",
     minute: "2-digit",
@@ -341,6 +341,7 @@ export default function Support() {
                 <input
                   value={searchTerm}
                   onChange={(event) => setSearchTerm(event.target.value)}
+                  aria-label="Buscar solicitudes de soporte"
                   placeholder="Buscar solicitud por asunto o descripción..."
                   className="h-full min-w-0 flex-1 border-0 bg-transparent p-0 text-[13px] text-ink shadow-none outline-none placeholder:text-ink-muted focus:border-0 focus:outline-none focus:ring-0"
                 />
@@ -405,7 +406,7 @@ export default function Support() {
                     className="mt-5 inline-flex items-center gap-2 rounded-lg bg-brand px-4 py-2.5 text-xs font-semibold text-on-brand hover:bg-brand-hover"
                   >
                     <Plus className="h-3.5 w-3.5" />
-                    Crear solicitud
+                    Nueva solicitud
                   </button>
                 )}
               </div>

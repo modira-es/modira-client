@@ -73,10 +73,17 @@ type CareContract = {
   billing_failure_count: number | null;
 };
 
+/** Nombres legibles de los códigos de idioma y moneda de la empresa. */
+const LANGUAGE_NAMES: Record<string, string> = { es: "Español", en: "Inglés", ca: "Catalán", fr: "Francés", pt: "Portugués", de: "Alemán", it: "Italiano" };
+const CURRENCY_NAMES: Record<string, string> = { EUR: "Euro (€)", USD: "Dólar estadounidense ($)", GBP: "Libra esterlina (£)" };
+function languageLabel(code?: string | null) { if (!code) return "—"; return LANGUAGE_NAMES[code.toLowerCase()] ?? code.toUpperCase(); }
+function currencyLabel(code?: string | null) { if (!code) return "—"; return CURRENCY_NAMES[code.toUpperCase()] ?? code.toUpperCase(); }
+
 /**
  * Tarjeta Modira Care: aluminio cepillado, se inclina hacia el cursor
  * (solo puntero fino y sin "reducir movimiento"). No cambia con el primario.
  */
+
 export function CareCard({ className }: { className?: string }) {
   const { user } = useAuth();
   const [, setLocation] = useLocation();
@@ -412,6 +419,7 @@ const CONTEXT_LABELS: Record<string, string> = {
   maintenance_checkout: "Contratación de mantenimiento",
   audit_request: "Solicitud de diagnóstico",
   quotation_acceptance: "Aceptación de presupuesto",
+  maintenance_checkout_dpa: "Contratación de mantenimiento",
 };
 
 export function LegalRecord({ className }: { className?: string }) {
@@ -478,7 +486,12 @@ export function LegalRecord({ className }: { className?: string }) {
         <ScrollableList as="ul" total={rows.length} label="Documentos aceptados" listClassName="divide-y divide-line-subtle">
           {rows.map((row) => (
             <li key={row.id} className="flex flex-col gap-1 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-              <span className="min-w-0 text-sm text-ink [overflow-wrap:anywhere]">{row.title}</span>
+              <span className="min-w-0 text-sm text-ink [overflow-wrap:anywhere]">
+                {row.title}
+                {row.document_id && row.context && CONTEXT_LABELS[row.context] ? (
+                  <span className="mt-0.5 block text-xs text-ink-muted">{CONTEXT_LABELS[row.context]}</span>
+                ) : null}
+              </span>
               <span className="flex shrink-0 items-center gap-2 text-xs text-ink-muted">
                 <StatusPill tone="success">{row.action_type === "acknowledged" ? "Leído" : "Aceptado"}</StatusPill>
                 <time dateTime={row.accepted_at ?? row.created_at}>{formatDate(row.accepted_at ?? row.created_at)}</time>
@@ -544,8 +557,8 @@ export function CompanyExtraFields({ className }: { className?: string }) {
     },
     { label: "Sector", value: company.industry || "—" },
     { label: "Plantilla", value: company.employees ? `${company.employees} personas` : "—" },
-    { label: "Idioma", value: company.language ? company.language.toUpperCase() : "—" },
-    { label: "Moneda", value: company.currency || "—" },
+    { label: "Idioma", value: languageLabel(company.language) },
+    { label: "Moneda", value: currencyLabel(company.currency) },
   ];
 
   return (

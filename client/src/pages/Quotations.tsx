@@ -1112,13 +1112,13 @@ const handleViewSignedDocument = async (
       document,
     });
 
-    toast.error(`No se pudo abrir el PDF firmado: ${error.message}`);
+    toast.error("No se ha podido abrir el PDF firmado. Inténtalo de nuevo en unos minutos.");
     return;
   }
 
   if (!data?.signedUrl) {
     console.error("Supabase no devolvió una URL firmada:", data);
-    toast.error("Supabase no ha devuelto la URL del PDF firmado.");
+    toast.error("No se ha podido abrir el PDF firmado. Inténtalo de nuevo en unos minutos.");
     return;
   }
 
@@ -1675,6 +1675,7 @@ const handleSignAndAcceptQuotation = async (
                 <Input
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
+                  aria-label="Buscar presupuestos"
                   placeholder="Buscar presupuesto por título, número o proyecto..."
                   className="h-full min-w-0 !border-0 !bg-transparent !p-0 text-[13px] text-ink !shadow-none !outline-none placeholder:text-ink-muted focus:!border-0 focus:!outline-none focus:!ring-0 focus-visible:!border-0 focus-visible:!outline-none focus-visible:!ring-0 focus-visible:ring-offset-0"
                 />

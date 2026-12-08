@@ -191,7 +191,7 @@ export default function ResetPassword() {
               onClick={() => setLocation("/auth")}
               className="w-full bg-brand hover:bg-brand-hover/90 text-on-brand font-semibold py-2"
             >
-              Volver al login
+              Volver a iniciar sesión
             </Button>
           </div>
         </div>
@@ -363,7 +363,7 @@ export default function ResetPassword() {
                 className="text-brand-ink hover:underline font-semibold"
                 disabled={loading || authLoading}
               >
-                Volver al login
+                Volver a iniciar sesión
               </button>
             </p>
           </form>

@@ -1740,7 +1740,8 @@ const companyById = useMemo(() => {
   <Input
     value={search}
     onChange={(event) => setSearch(event.target.value)}
-    placeholder="Buscar proyecto por nombre o descripción..."
+    aria-label="Buscar proyectos"
+                  placeholder="Buscar proyecto por nombre o descripción..."
     className="h-full min-w-0 !border-0 !bg-transparent !p-0 text-[13px] text-ink !shadow-none !outline-none placeholder:text-ink-muted focus:!border-0 focus:!outline-none focus:!ring-0 focus-visible:!border-0 focus-visible:!outline-none focus-visible:!ring-0 focus-visible:ring-offset-0"
   />
 </div>
@@ -2263,7 +2264,7 @@ const [, setLocation] = useLocation();
           - scroll horizontal en móvil
           ============================================================ */}
       <nav
-  className="flex justify-center"
+  className="flex max-w-full overflow-x-auto [scrollbar-width:none]"
   aria-label="Secciones del proyecto"
 >
       

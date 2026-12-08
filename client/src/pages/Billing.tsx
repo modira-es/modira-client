@@ -27,6 +27,7 @@ import {
   Info,
   Lock,
   ShieldCheck,
+  RefreshCw,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 
@@ -1058,7 +1059,7 @@ const handleStripeInvoice = async (
                 {refreshing ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                 ) : (
-                  <ArrowRight className="h-3.5 w-3.5 rotate-90" />
+                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                 )}
                 Actualizar
               </button>
@@ -1122,6 +1123,7 @@ const handleStripeInvoice = async (
                 <Input
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
+                  aria-label="Buscar facturas"
                   placeholder="Buscar factura por número, descripción o periodo..."
                   className="h-full min-w-0 !border-0 !bg-transparent !p-0 text-[13px] text-ink !shadow-none !outline-none placeholder:text-ink-muted focus:!border-0 focus:!outline-none focus:!ring-0 focus-visible:!border-0 focus-visible:!outline-none focus-visible:!ring-0 focus-visible:ring-offset-0"
                 />

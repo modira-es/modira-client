@@ -3210,7 +3210,7 @@ const handleRequestAccountDeletion = async () => {
     HITOS COMPLETADOS
     ---------------------------------------------------------- */}
 
-{projectStatus !== "Completado" && (
+{projectStatus !== "Completado" && total > 0 && (
   <div className="mt-5 flex items-center gap-2">
     <p className="text-xs font-medium text-ink-2">
       {completed} de {total} hitos completados
@@ -3291,8 +3291,12 @@ const handleRequestAccountDeletion = async () => {
                         <span className="block truncate text-xs font-medium text-ink-2">{document.file_name}</span>
                         <span className="mt-1 flex flex-wrap items-center gap-2">
                           <span className="text-xs text-ink-muted">{formatCompactDate(document.created_at)}</span>
-                          <span className="text-xs text-ink-faint">·</span>
-                          <span className="text-xs font-medium text-brand-ink">{document.reference}</span>
+                          {document.reference ? (
+                            <>
+                              <span className="text-xs text-ink-faint" aria-hidden="true">·</span>
+                              <span className="text-xs font-medium text-brand-ink">{document.reference}</span>
+                            </>
+                          ) : null}
                         </span>
                       </span>
                       <ExternalLink className="h-3.5 w-3.5 shrink-0 text-ink-muted" strokeWidth={1.6} />

@@ -341,7 +341,7 @@ function PeriodConsumption({ coverage }: { coverage: ServiceCoverage }) {
       model === "unlimited" ? "Sin límite de horas" : model === "custom" ? "Condiciones personalizadas" : "Sin bolsa de horas definida";
     items = [
       { label: "Horas dedicadas", value: total, format: minutesFormat, lead: true, icon: Clock3, detail: "En este periodo" },
-      { label: "Bolsa de horas", display: <span className="text-[clamp(16px,9cqi,22px)]">{text}</span>, detail: "No hay un máximo de horas que descontar" },
+      { label: "Bolsa de horas", display: <span className="block min-w-0 text-[clamp(16px,9cqi,22px)] leading-tight [overflow-wrap:anywhere] whitespace-normal">{text}</span>, detail: "No hay un máximo de horas que descontar" },
     ];
   }
 

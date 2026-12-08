@@ -211,7 +211,7 @@ export default function NotFound() {
             ======================================================== */}
 
         <p className="mx-auto max-w-lg text-sm sm:text-base leading-relaxed text-on-navy-2/65 mb-7">
-          Parece que has llegado a un lugar que no podemos encontrar.
+          Parece que has llegado a un lugar que no podemos encontrar.{" "}
           <br className="hidden sm:block" />
           Puede que la página haya sido movida, eliminada o que la dirección
           no sea correcta.

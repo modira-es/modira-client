@@ -344,8 +344,8 @@ function formatCompactDate(value: string | null | undefined) {
   if (Number.isNaN(date.getTime())) return "—";
 
   return new Intl.DateTimeFormat("es-ES", {
-    day: "2-digit",
-    month: "2-digit",
+    day: "numeric",
+    month: "short",
     year: "numeric",
   }).format(date);
 }
@@ -898,6 +898,7 @@ export default function ClientDocuments() {
                 <Input
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
+                  aria-label="Buscar documentos"
                   placeholder="Buscar documento por nombre, referencia o proyecto..."
                   className="h-full min-w-0 !border-0 !bg-transparent !p-0 text-[13px] text-ink !shadow-none !outline-none placeholder:text-ink-muted focus:!border-0 focus:!outline-none focus:!ring-0 focus-visible:!border-0 focus-visible:!outline-none focus-visible:!ring-0 focus-visible:ring-offset-0"
                 />

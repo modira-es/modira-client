@@ -1116,7 +1116,7 @@ if (!acceptGeneralConditions || !acceptSpecificConditions || !acceptDpa) {
                     {field("proyectos_relacionados", "Proyectos relacionados", "Proyectos que deberían quedar cubiertos.", { textarea: true })}
                     {field("automatizaciones_actuales", "Automatizaciones actuales", "Describe automatizaciones existentes.", { textarea: true })}
                     {field("integraciones_actuales", "Integraciones actuales", "APIs, CRM, Stripe, Make, n8n, Zapier, etc.", { textarea: true })}
-                    {field("tecnologias", "Tecnologías", "Stack, backend, bases de datos, proveedores, etc.", { textarea: true })}
+                    {field("tecnologias", "Tecnologías", "Herramientas, servidores, bases de datos, proveedores, etc.", { textarea: true })}
                   </div>
                 </DetailBox>
 
@@ -1151,16 +1151,16 @@ if (!acceptGeneralConditions || !acceptSpecificConditions || !acceptDpa) {
 
                 <DetailBox title="Seguridad y requisitos" icon={ShieldCheck}>
                   <div className="space-y-1 py-3">
-                    {field("requisitos_seguridad", "Requisitos de seguridad", "Requisitos, controles, accesos, compliance, etc.", { textarea: true })}
+                    {field("requisitos_seguridad", "Requisitos de seguridad", "Requisitos, controles, accesos, cumplimiento normativo, etc.", { textarea: true })}
                     <div className="border border-line-subtle bg-surface-2 p-4 text-xs leading-5 text-ink-muted">
-                      El formulario respeta los límites de seguridad de la migración 070: campos individuales, máximo global de palabras, tamaño de request_data y máximo de 744 horas mensuales. La base de datos es la autoridad final.
+                      Cada campo tiene un límite de longitud y el total de la solicitud también. Las horas mensuales no pueden superar 744 (las de un mes completo).
                     </div>
                   </div>
                 </DetailBox>
               </div>
 
               <div className="mt-6 flex flex-col gap-3 border-y border-line-subtle py-5 sm:flex-row sm:items-center sm:justify-between">
-                <div className="text-xs leading-5 text-ink-muted">Plan seleccionado: <strong className="text-ink">{customPlan?.nombre || "Custom"}</strong>. El precio se define después de la revisión de Modira.</div>
+                <div className="text-xs leading-5 text-ink-muted">Plan seleccionado: <strong className="text-ink">{customPlan?.nombre || "Personalizado"}</strong>. El precio se define después de la revisión de Modira.</div>
                 <button type="button" onClick={submit} disabled={saving || loading} className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-brand px-5 text-[12px] font-semibold text-on-brand hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-60">
                   {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />}
                   Crear propuesta
@@ -3706,7 +3706,7 @@ accept_specific_conditions: acceptSpecificConditions,
           <div className="fixed inset-0 z-[80] flex items-center justify-center bg-scrim p-5 backdrop-blur-[1px]">
             <div className="w-full max-w-[500px] rounded-2xl border border-line-subtle bg-surface p-6 shadow-none sm:p-7">
               <div className="flex items-start justify-between gap-4"><div><p className="m-mono text-ink-muted">Gestión del contrato</p><h2 className="mt-1 text-xl font-semibold text-ink">Solicitar cancelación</h2><p className="mt-1 text-xs text-ink-muted">{cancelTarget.nombre_plan || "Mantenimiento"}</p></div><button type="button" onClick={() => { setShowCancelConfirm(false); setCancelContractId(null); }} className="rounded-lg p-2 text-ink-muted hover:bg-surface-3"><X className="h-4 w-4" /></button></div>
-              <div className="mt-4 border border-line bg-warning-bg p-4 text-[12px] leading-5 text-warning"><strong>Contrato seleccionado:</strong> {cancelProjectNames.length ? cancelProjectNames.join(", ") : "Proyecto asociado"}. La Edge Function aplica la regla de 7 días naturales antes de renovación y programa la cancelación directamente en Stripe.</div>
+              <div className="mt-4 border border-line bg-warning-bg p-4 text-[12px] leading-5 text-warning"><strong>Contrato seleccionado:</strong> {cancelProjectNames.length ? cancelProjectNames.join(", ") : "Proyecto asociado"}. Si lo pides al menos 7 días naturales antes de la renovación, el contrato termina al final del periodo actual. Si faltan menos de 7 días, se cobra un periodo más y termina al final de ese periodo.</div>
               <p className="mt-4 text-[13px] leading-6 text-ink-muted">¿Quieres solicitar la cancelación de este contrato de mantenimiento?</p>
               {(() => {
                 const notice = cancellationNotice(cancelTarget.current_period_end);

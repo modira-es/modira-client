@@ -102,6 +102,13 @@ async function invokeHosting(body: Record<string, unknown>) {
   return data as Record<string, unknown>;
 }
 
+/** Marca de la tarjeta como la escribe el emisor (Stripe la devuelve en minúsculas). */
+const CARD_BRANDS: Record<string, string> = { visa: "Visa", mastercard: "Mastercard", amex: "American Express", discover: "Discover", diners: "Diners Club", jcb: "JCB", unionpay: "UnionPay", cartes_bancaires: "Cartes Bancaires" };
+function cardBrandLabel(brand: string | null): string {
+  if (!brand) return "Tarjeta";
+  return CARD_BRANDS[brand.toLowerCase()] ?? brand.charAt(0).toUpperCase() + brand.slice(1);
+}
+
 export default function ClientHostingCard() {
   const [data, setData] = useState<ClientHosting | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -291,7 +298,7 @@ export default function ClientHostingCard() {
           <p className="flex min-w-0 items-center gap-2 text-sm text-ink-2">
             <CreditCard className="h-4 w-4 shrink-0 text-ink-muted" strokeWidth={1.8} aria-hidden="true" />
             {data.payment_method.saved
-              ? `Método de pago guardado: ${data.payment_method.brand ?? "tarjeta"} terminada en ${data.payment_method.last4 ?? "—"}`
+              ? `Método de pago guardado: ${cardBrandLabel(data.payment_method.brand)} terminada en ${data.payment_method.last4 ?? "—"}`
               : "Sin método de pago guardado: recibirás cada factura con 15 días para pagarla."}
           </p>
           {showPaymentAction && (

@@ -474,11 +474,13 @@ setAgeConfirmed(false);
               className="space-y-4"
             >
               <div>
-                <label className="block text-sm font-semibold text-ink-2 mb-2">
+                <label htmlFor="login-email" className="block text-sm font-semibold text-ink-2 mb-2">
                   Correo electrónico
                 </label>
 
                 <Input
+                  id="login-email"
+                  autoComplete="email"
                   type="email"
                   placeholder="tu@email.com"
                   value={loginForm.email}
@@ -498,12 +500,14 @@ setAgeConfirmed(false);
               </div>
 
               <div>
-                <label className="block text-sm font-semibold text-ink-2 mb-2">
+                <label htmlFor="login-password" className="block text-sm font-semibold text-ink-2 mb-2">
                   Contraseña
                 </label>
 
                 <div className="relative">
                   <Input
+                  id="login-password"
+                  autoComplete="current-password"
                     type={
                       showPassword
                         ? "text"
@@ -535,7 +539,9 @@ setAgeConfirmed(false);
                         !showPassword
                       )
                     }
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted hover:text-ink-2"
+                    aria-label={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
+                    aria-pressed={showPassword}
+                    className="absolute right-2 top-1/2 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded text-ink-muted hover:text-ink-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
                     disabled={
                       loading ||
                       authLoading
@@ -635,11 +641,13 @@ setAgeConfirmed(false);
               className="space-y-4"
             >
               <div>
-                <label className="block text-sm font-semibold text-ink-2 mb-2">
+                <label htmlFor="register-name" className="block text-sm font-semibold text-ink-2 mb-2">
                   Nombre y apellidos
                 </label>
 
                 <Input
+                  id="register-name"
+                  autoComplete="name"
                   type="text"
                   placeholder="Juan Pérez"
                   value={
@@ -662,11 +670,13 @@ setAgeConfirmed(false);
               </div>
 
               <div>
-                <label className="block text-sm font-semibold text-ink-2 mb-2">
+                <label htmlFor="register-company" className="block text-sm font-semibold text-ink-2 mb-2">
                   Empresa (opcional)
                 </label>
 
                 <Input
+                  id="register-company"
+                  autoComplete="organization"
                   type="text"
                   placeholder="Mi Empresa S.L."
                   value={
@@ -688,11 +698,13 @@ setAgeConfirmed(false);
               </div>
 
               <div>
-                <label className="block text-sm font-semibold text-ink-2 mb-2">
+                <label htmlFor="register-email" className="block text-sm font-semibold text-ink-2 mb-2">
                   Correo electrónico
                 </label>
 
                 <Input
+                  id="register-email"
+                  autoComplete="email"
                   type="email"
                   placeholder="tu@email.com"
                   value={
@@ -715,12 +727,14 @@ setAgeConfirmed(false);
               </div>
 
               <div>
-                <label className="block text-sm font-semibold text-ink-2 mb-2">
+                <label htmlFor="register-password" className="block text-sm font-semibold text-ink-2 mb-2">
                   Contraseña
                 </label>
 
                 <div className="relative">
                   <Input
+                  id="register-password"
+                  autoComplete="new-password"
                     type={
                       showPassword
                         ? "text"
@@ -752,7 +766,9 @@ setAgeConfirmed(false);
                         !showPassword
                       )
                     }
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted hover:text-ink-2"
+                    aria-label={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
+                    aria-pressed={showPassword}
+                    className="absolute right-2 top-1/2 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded text-ink-muted hover:text-ink-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
                     disabled={
                       loading ||
                       authLoading
@@ -774,12 +790,14 @@ setAgeConfirmed(false);
               </div>
 
               <div>
-                <label className="block text-sm font-semibold text-ink-2 mb-2">
+                <label htmlFor="register-password-confirm" className="block text-sm font-semibold text-ink-2 mb-2">
                   Confirmar contraseña
                 </label>
 
                 <div className="relative">
                   <Input
+                  id="register-password-confirm"
+                  autoComplete="new-password"
                     type={
                       showConfirmPassword
                         ? "text"
@@ -811,7 +829,9 @@ setAgeConfirmed(false);
                         !showConfirmPassword
                       )
                     }
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted hover:text-ink-2"
+                    aria-label={showConfirmPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
+                    aria-pressed={showConfirmPassword}
+                    className="absolute right-2 top-1/2 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded text-ink-muted hover:text-ink-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
                     disabled={
                       loading ||
                       authLoading
@@ -1084,11 +1104,13 @@ setAgeConfirmed(false);
               className="space-y-4"
             >
               <div>
-                <label className="block text-sm font-semibold text-ink-2 mb-2">
+                <label htmlFor="forgot-email" className="block text-sm font-semibold text-ink-2 mb-2">
                   Correo electrónico
                 </label>
 
                 <Input
+                  id="forgot-email"
+                  autoComplete="email"
                   type="email"
                   placeholder="tu@email.com"
                   value={
@@ -1159,7 +1181,7 @@ setAgeConfirmed(false);
                     authLoading
                   }
                 >
-                  Volver al login
+                  Volver a iniciar sesión
                 </button>
               </p>
             </form>
