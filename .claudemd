@@ -135,6 +135,14 @@ Antes de modificar cobros, comprobar frontend, `server/routers/stripe.ts`, Edge 
 - Evitar refactors masivos no solicitados: cambiar el mínimo flujo necesario.
 - Al editar una pantalla grande, preservar sus flujos de sesión, carga, error y estados vacíos.
 
+## Publicación
+
+- **Producción:** https://app.modira.es desde el 2026-12-08. Vercel despliega la rama `main`: un push a `main` es un despliegue en producción. No hagas push a `main` sin el OK explícito de Adrián.
+- Vercel sirve solo los estáticos de `npx vite build` (`dist/public`). El servidor Express (`server/`) **no** se despliega: ninguna pantalla puede depender de `/api/trpc`.
+- `vercel.json` define la reescritura SPA y las cabeceras (CSP limitada a `ddjlsuceyqhhfhuiexat.supabase.co` y `challenges.cloudflare.com`, HSTS, `X-Robots-Tag: noindex`). Un origen nuevo en el código (fuentes, APIs, imágenes) necesita su entrada en la CSP o el navegador lo bloqueará.
+- Variables en Vercel: solo `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` y `VITE_TURNSTILE_SITE_KEY`. Se leen en el build: cambiarlas exige redesplegar. Pega solo el valor, en una línea (el 2026-12-08 la clave se pegó con la línea siguiente del `.env` y rompió las llamadas a Supabase).
+- El portal debe estar en `MODIRA_ALLOWED_ORIGINS` (secreto de las Edge Functions) y en las Redirect URLs de Supabase Auth. Pasos y comprobaciones: `../docs/qa/publicacion.md`.
+
 ## Validación
 
 1. `npm run check`.
