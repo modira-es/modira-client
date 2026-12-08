@@ -933,9 +933,12 @@ setAgeConfirmed(false);
     Declaro que soy mayor de edad.
   </span>
 </label>
-                <p className="text-xs text-danger">
-  Los tres campos son obligatorios para registrarte.
-</p>
+                {/* Indicación, no error: el botón sigue deshabilitado hasta marcar las tres casillas. */}
+                {!(legalAccepted.terms && legalAccepted.privacy && ageConfirmed) ? (
+                  <p className="text-xs text-ink-muted" id="register-legal-hint">
+                    Marca las tres casillas para poder registrarte.
+                  </p>
+                ) : null}
               </div>
 <div className="flex justify-center pt-2">
   <Turnstile

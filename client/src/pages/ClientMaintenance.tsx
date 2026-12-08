@@ -1360,13 +1360,13 @@ const [acceptDpa, setAcceptDpa] = useState(false);
                     setPlanChangePickerOpen(true);
                   };
               return (
-                <article key={plan.id} className="rounded-2xl border border-line-subtle bg-surface p-6 transition-all hover:-translate-y-[1px] hover:border-line hover:shadow-sm">
+                <article key={plan.id} className="flex flex-col rounded-2xl border border-line-subtle bg-surface p-6 transition-all hover:-translate-y-[1px] hover:border-line hover:shadow-sm">
                   <div className="flex items-start justify-between gap-4"><div><p className="m-mono text-ink-muted">Modira Care</p><h3 className="mt-1 text-xl font-semibold text-ink">{plan.nombre}</h3></div><span className="rounded-full border border-line-subtle bg-surface-2 px-2.5 py-1 text-xs font-semibold text-ink-2">{plan.periodicidad}</span></div>
                   <p className="mt-4 min-h-[44px] text-[13px] leading-5 text-ink-muted">{MAINTENANCE_PLAN_COVERAGE[plan.code]?.summary || plan.descripcion}</p>
                   <div className="mt-5"><span className="text-3xl font-semibold tracking-tight text-ink">{formatCurrency(plan.precio, plan.moneda)}</span><span className="ml-1 text-[12px] text-ink-muted">/mes</span></div>
                   <div className="my-5 border-t border-line-subtle" />
-                  <ul className="space-y-2.5">{(MAINTENANCE_PLAN_COVERAGE[plan.code]?.benefits || []).map((benefit) => <li key={benefit} className="flex items-start gap-2 text-[12px] text-ink-2"><Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-success" strokeWidth={2} />{benefit}</li>)}</ul>
-                  <button type="button" onClick={buttonAction} disabled={Boolean(actionLoading) || isUnavailableForChange || !fiscalComplete} className="mt-6 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-brand text-[12px] font-semibold text-on-brand hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-60">
+                  <ul className="mb-6 space-y-2.5">{(MAINTENANCE_PLAN_COVERAGE[plan.code]?.benefits || []).map((benefit) => <li key={benefit} className="flex items-start gap-2 text-[12px] text-ink-2"><Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-success" strokeWidth={2} />{benefit}</li>)}</ul>
+                  <button type="button" onClick={buttonAction} disabled={Boolean(actionLoading) || isUnavailableForChange || !fiscalComplete} className="mt-auto inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-brand text-[12px] font-semibold text-on-brand hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-60">
                     {actionLoading === `checkout:${plan.code}` || actionLoading === `change-plan` ? <Loader2 className="h-4 w-4 animate-spin" /> : <CreditCard className="h-4 w-4" />}
                     {hasProjectsAvailableForNewContract
                       ? `Contratar ${plan.nombre}`
@@ -1543,9 +1543,8 @@ const fixedPlans = useMemo(
   [plans]
 );
 
-// Planes que el cliente puede comparar (fijos + personalizado) y precio de
-// partida real de la tabla maintenance_plans (antes eran literales: 4 y 149 €).
-const availablePlanCount = fixedPlans.length + (customPlan ? 1 : 0);
+// Precio de partida real de la tabla maintenance_plans. El contador de planes cuenta
+// solo los fijos; el personalizado se menciona aparte.
 const cheapestPlanDetail = (() => {
   const priced = fixedPlans.filter((plan) => Number(plan.precio) > 0);
   if (!priced.length) return "Consulta los planes disponibles";
@@ -2666,8 +2665,8 @@ accept_specific_conditions: acceptSpecificConditions,
               <section className="m-reveal mb-10 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
                 <StatCell label="Estado" value={activeContracts.length ? `${activeContracts.length} activo${activeContracts.length === 1 ? "" : "s"}` : "Sin plan"} detail={activeContracts.length === 1 ? (plans.find((plan) => plan.id === activeContracts[0]?.plan_id)?.nombre || activeContracts[0]?.nombre_plan || "Mantenimiento") : activeContracts.length > 1 ? "Varios proyectos" : "No contratado"} icon={CheckCircle2} active={activeContracts.length > 0} />
                 <StatCell label="Cuota mensual" value={activeContracts.length ? activeContracts.reduce((sum, contract) => sum + Number(contract.agreed_monthly_price ?? contract.precio ?? 0), 0) : "—"} format={(amount) => formatCurrency(amount, activeContracts[0]?.moneda || "EUR")} lead={activeContracts.length > 0} detail={activeContracts.length ? `${activeContracts.length} contrato${activeContracts.length === 1 ? "" : "s"}` : cheapestPlanDetail} icon={CreditCard} active={activeContracts.length > 0} />
-                <StatCell label="Documentos de factura" value={invoiceOnlyDocuments.length} detail={invoiceOnlyDocuments.length === 1 ? "Documento de factura" : "Documentos de factura"} icon={Receipt} active={invoiceOnlyDocuments.length > 0} />
-                <StatCell label="Planes disponibles" value={availablePlanCount} detail="Compáralos y elige el tuyo" icon={Wrench} onClick={() => navigate("/area-cliente/mantenimiento/planes")} />
+                <StatCell label="Facturas de mantenimiento" value={invoiceOnlyDocuments.length} detail={invoiceOnlyDocuments.length === 1 ? "Factura en PDF" : "Facturas en PDF"} icon={Receipt} active={invoiceOnlyDocuments.length > 0} />
+                <StatCell label="Planes disponibles" value={fixedPlans.length} detail={customPlan ? "Y uno a medida si lo necesitas" : "Compáralos y elige el tuyo"} icon={Wrench} onClick={() => navigate("/area-cliente/mantenimiento/planes")} />
               </section>
 
               {/* 242: hosting (cuota por empresa, avisos, método de pago y bajas). Visible con o sin mantenimiento. */}
@@ -3407,15 +3406,13 @@ accept_specific_conditions: acceptSpecificConditions,
                   <div className="grid gap-5 lg:grid-cols-3">
                     {fixedPlans.map((plan) => {
                       return (
-                        <article key={plan.id} className="rounded-2xl border border-line-subtle bg-surface p-6 transition-all hover:-translate-y-[1px] hover:border-line hover:shadow-sm">
+                        <article key={plan.id} className="flex flex-col rounded-2xl border border-line-subtle bg-surface p-6 transition-all hover:-translate-y-[1px] hover:border-line hover:shadow-sm">
                           <div className="flex items-start justify-between gap-4"><div><p className="m-mono text-ink-muted">Modira Care</p><h3 className="mt-1 text-xl font-semibold text-ink">{plan.nombre}</h3></div><span className="rounded-full border border-line-subtle bg-surface-2 px-2.5 py-1 text-xs font-semibold text-ink-2">{plan.periodicidad}</span></div>
                           <p className="mt-4 min-h-[44px] text-[13px] leading-5 text-ink-muted">{MAINTENANCE_PLAN_COVERAGE[plan.code]?.summary || plan.descripcion}</p>
-                          <div className="mt-5"><span className="text-3xl font-semibold tracking-tight text-ink">{formatCurrency(plan.precio, plan.moneda)}</span><p className="mt-1 text-xs text-ink-muted">
-  Precio final, IVA según configuración fiscal de tu empresa
-</p><span className="ml-1 text-[12px] text-ink-muted">/mes</span></div>
+                          <div className="mt-5"><p><span className="text-3xl font-semibold tracking-tight text-ink">{formatCurrency(plan.precio, plan.moneda)}</span><span className="ml-1 text-[12px] text-ink-muted">/mes</span></p><p className="mt-1 text-xs text-ink-muted">Precio final, IVA según la configuración fiscal de tu empresa</p></div>
                           <div className="my-5 border-t border-line-subtle" />
-                          <ul className="space-y-2.5">{(MAINTENANCE_PLAN_COVERAGE[plan.code]?.benefits || []).map((benefit) => <li key={benefit} className="flex items-start gap-2 text-[12px] text-ink-2"><Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-success" strokeWidth={2} />{benefit}</li>)}</ul>
-                          <button type="button" onClick={() => navigate("/area-cliente/mantenimiento/planes")} disabled={Boolean(actionLoading)} className="mt-6 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-brand text-[12px] font-semibold text-on-brand hover:bg-brand-hover disabled:opacity-60">{<CreditCard className="h-4 w-4" />} Ver planes y contratar {plan.nombre}</button>
+                          <ul className="mb-6 space-y-2.5">{(MAINTENANCE_PLAN_COVERAGE[plan.code]?.benefits || []).map((benefit) => <li key={benefit} className="flex items-start gap-2 text-[12px] text-ink-2"><Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-success" strokeWidth={2} />{benefit}</li>)}</ul>
+                          <button type="button" onClick={() => navigate("/area-cliente/mantenimiento/planes")} disabled={Boolean(actionLoading)} className="mt-auto inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-brand text-[12px] font-semibold text-on-brand hover:bg-brand-hover disabled:opacity-60">{<CreditCard className="h-4 w-4" />} Contratar {plan.nombre}</button>
                         </article>
                       );
                     })}

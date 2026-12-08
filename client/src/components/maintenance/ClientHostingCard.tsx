@@ -222,7 +222,17 @@ export default function ClientHostingCard() {
   const hasContent = data.status !== "none" || data.projects.length > 0 || data.cancellation_requests.length > 0;
   if (!hasContent) return null;
 
-  const status = STATUS[data.status];
+  // Con un cobro fallido el servicio sigue activo, pero la etiqueta no puede decir «Activo» en verde
+  // junto al aviso rojo: dice que hay un cobro pendiente.
+  // Si el mantenimiento cubre el hosting, la cuota exigible es «Sin hosting», pero la modalidad
+  // real del proyecto es otra (p. ej. Hosting Básico): se muestra esa, con «incluida».
+  const coveredTier = data.projects.find((p) => p.covered_by_maintenance && p.tier_label)?.tier_label;
+  const modalityLabel =
+    data.contract?.plan ??
+    (data.status === "included_in_maintenance" && coveredTier ? `${coveredTier} (incluido en tu mantenimiento)` : data.required_tier_label) ??
+    "—";
+  const paymentFailed = data.warnings.some((w) => w.code === "payment_failed");
+  const status = paymentFailed && data.status === "active" ? { label: "Cobro pendiente", tone: "danger" as const } : STATUS[data.status];
   const pendingByProject = new Map(data.cancellation_requests.filter((r) => r.status === "pending").map((r) => [r.project_id, r]));
   const showPaymentAction = data.warnings.some((w) => w.action === "save_payment_method" || w.action === "update_payment_method") || (data.contract && !data.payment_method.saved);
 
@@ -249,14 +259,21 @@ export default function ClientHostingCard() {
             )}
           >
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.8} aria-hidden="true" />
-            <p className="min-w-0 break-words">{warning.message}</p>
+            <div className="min-w-0">
+              <p className="break-words">{warning.message}</p>
+              {warning.code === "payment_failed" ? (
+                <a href="/area-cliente/documentos" className="mt-1 inline-flex min-h-6 items-center font-semibold underline underline-offset-2">
+                  Ver facturas de hosting en Documentos
+                </a>
+              ) : null}
+            </div>
           </div>
         ))}
 
         <dl className="grid gap-x-8 gap-y-3 sm:grid-cols-3">
           <div className="min-w-0">
             <dt className="text-xs text-ink-muted">Modalidad</dt>
-            <dd className="text-sm font-semibold text-ink">{data.contract?.plan ?? data.required_tier_label ?? "—"}</dd>
+            <dd className="text-sm font-semibold text-ink">{modalityLabel}</dd>
           </div>
           <div className="min-w-0">
             <dt className="text-xs text-ink-muted">Cuota mensual (IVA incluido)</dt>

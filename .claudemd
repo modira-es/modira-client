@@ -141,3 +141,11 @@ Antes de modificar cobros, comprobar frontend, `server/routers/stripe.ts`, Edge 
 2. `npm run build` si se han tocado rutas, imports, servidor, configuración o assets.
 3. `npm test` si existe una prueba relevante o se ha cambiado lógica de dominio.
 4. Revisar que no aparecen secretos ni artefactos generados en el diff.
+
+## Notas de la revisión de pantallas (2026-12-08)
+
+- **Hosting:** con un cobro fallido (`warnings[].code = payment_failed`), la tarjeta muestra «Cobro pendiente» en rojo y un enlace a Documentos. Si el mantenimiento cubre el hosting, la modalidad muestra la real con «(incluido en tu mantenimiento)».
+- **Planes de mantenimiento:** las tarjetas son `flex flex-col`, con el botón en `mt-auto` para que todos queden alineados. La acción se llama «Contratar <plan>» en todas partes. «Planes disponibles» cuenta solo los fijos.
+- **Filtros de estado:** el activo lleva `aria-pressed` y el estilo de marca, igual que en Documentos.
+- **Tickets:** se muestran como «T-00042» (`ticket_number`, migración 248).
+- La documentación interna vive en la raíz `Modira/docs`, fuera de los repos.

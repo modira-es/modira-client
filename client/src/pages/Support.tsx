@@ -32,6 +32,8 @@ type TicketPriority = "baja" | "normal" | "alta" | "urgente";
 
 type SupportTicket = {
   id: string;
+  /** 248: número correlativo («T-00042»). */
+  ticket_number?: number | null;
   user_id: string;
   company_id: string | null;
   titulo: string;
@@ -365,9 +367,12 @@ export default function Support() {
                       key={value}
                       type="button"
                       onClick={() => setActiveFilter(value)}
+                      aria-pressed={active}
                       className={[
-                        "rounded-full border px-[18px] py-2 text-[12px] font-medium transition-all",
-                        "border-line-subtle bg-surface text-ink-2 hover:border-line hover:bg-surface-2 hover:text-brand-ink",
+                        "min-h-9 rounded-full border px-[18px] py-2 text-[12px] font-medium transition-all",
+                        active
+                          ? "border-brand bg-brand text-on-brand"
+                          : "border-line-subtle bg-surface text-ink-2 hover:border-line hover:bg-surface-2 hover:text-brand-ink",
                       ].join(" ")}
                     >
                       {label}
@@ -466,7 +471,7 @@ export default function Support() {
                               {ticket.updated_at && ticket.updated_at !== ticket.created_at && (
                                 <span>Actualizado el {formatDate(ticket.updated_at)}</span>
                               )}
-                              <span className="font-mono">#{ticket.id.slice(0, 8)}</span>
+                              <span className="font-mono">{ticket.ticket_number ? `T-${String(ticket.ticket_number).padStart(5, "0")}` : `#${ticket.id.slice(0, 8)}`}</span>
                             </div>
                           </div>
 

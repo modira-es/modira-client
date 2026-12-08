@@ -1144,9 +1144,12 @@ const handleStripeInvoice = async (
                       key={status}
                       type="button"
                       onClick={() => setStatusFilter(status)}
+                      aria-pressed={active}
                       className={[
-                        "rounded-full border px-[18px] py-2 text-[12px] font-medium transition-all",
-                        "border-line-subtle bg-surface text-ink-2 hover:border-line hover:bg-surface-2 hover:text-brand-ink",
+                        "min-h-9 rounded-full border px-[18px] py-2 text-[12px] font-medium transition-all",
+                        active
+                          ? "border-brand bg-brand text-on-brand"
+                          : "border-line-subtle bg-surface text-ink-2 hover:border-line hover:bg-surface-2 hover:text-brand-ink",
                       ].join(" ")}
                     >
                       {label}

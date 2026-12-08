@@ -347,7 +347,7 @@ function PeriodConsumption({ coverage }: { coverage: ServiceCoverage }) {
 
   return (
     <div>
-      <StatGrid items={items} label="Consumo del periodo actual" className="mb-4 lg:grid-cols-3 [&>*:nth-child(3):last-child]:col-span-2 lg:[&>*:nth-child(3):last-child]:col-span-1" />
+      <StatGrid items={items} label="Consumo del periodo actual" className={cn("mb-4", items.length === 2 ? "lg:grid-cols-2" : "lg:grid-cols-3 [&>*:nth-child(3):last-child]:col-span-2 lg:[&>*:nth-child(3):last-child]:col-span-1")} />
       {bar ? (
         <div className="space-y-2">
           {bar}
