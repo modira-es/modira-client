@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import { StatusPill } from "@/components/modira/PageKit";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
-/** get_client_pending_deliveries() (240) */
+/** get_client_pending_deliveries() (240; pause_count y pause_limit desde la 250) */
 export type PendingDelivery = {
   project_id: string;
   project_name: string;
@@ -19,6 +19,10 @@ export type PendingDelivery = {
   review_subject: string | null;
   status: "pending" | "paused";
   paused: boolean;
+  /** Pausas del plazo que ya ha usado esta entrega (250). */
+  pause_count?: number;
+  /** Pausas que admite cada entrega (250). */
+  pause_limit?: number;
   deadline_on: string;
   deadline_at: string;
   remaining_business_days: number | null;
@@ -81,6 +85,12 @@ export function DeliveryReviewCard({ delivery, onChanged, className }: { deliver
   const openIncidents = delivery.incidents.filter((incident) => incident.estado !== "cerrado");
   const hasOpen = openIncidents.length > 0;
   const days = delivery.remaining_business_days;
+  const pauseLimit = delivery.pause_limit ?? 3;
+  // El plazo solo está en pausa si la base de datos lo dice: superado el límite de
+  // pausas, una incidencia abierta no lo pausa (migración 250).
+  const paused = delivery.paused;
+  const newIncidentPauses = paused || (delivery.pause_count ?? 0) < pauseLimit;
+  const dayWord = (n: number) => (n === 1 ? "1 día hábil" : `${n} días hábiles`);
 
   const run = async (key: string, fn: () => PromiseLike<{ error: { message?: string } | null }>, success: string) => {
     setBusy(key);
@@ -104,7 +114,9 @@ export function DeliveryReviewCard({ delivery, onChanged, className }: { deliver
     const ok = await run(
       "incident",
       () => supabase.rpc("open_delivery_incident", { p_project_id: delivery.project_id, p_title: title.trim(), p_description: description.trim() }),
-      "Incidencia abierta. El plazo queda en pausa mientras la revisamos.",
+      newIncidentPauses
+        ? "Incidencia abierta. El plazo queda en pausa mientras la revisamos."
+        : "Incidencia abierta. La revisamos igual, pero el plazo sigue corriendo.",
     );
     if (ok) {
       setMode(null);
@@ -125,7 +137,7 @@ export function DeliveryReviewCard({ delivery, onChanged, className }: { deliver
             {delivery.review_scope === "correction" ? `Revisa lo corregido en ${delivery.project_name}` : `Revisa la entrega de ${delivery.project_name}`}
           </h3>
         </div>
-        {hasOpen ? (
+        {paused ? (
           <StatusPill tone="warning">
             <PauseCircle className="h-3.5 w-3.5" aria-hidden="true" />
             Plazo en pausa
@@ -146,10 +158,16 @@ export function DeliveryReviewCard({ delivery, onChanged, className }: { deliver
           </p>
         </div>
 
-        {hasOpen ? (
+        {paused ? (
           <p className="rounded-lg bg-warning-bg px-3 py-2 text-[13px] leading-5 text-ink">
             Has abierto una incidencia, así que el plazo de revisión está en pausa. Cuando la resolvamos, tendrás{" "}
-            {Math.max(days ?? 0, 5)} días hábiles para revisar lo corregido.
+            {dayWord(Math.max(days ?? 0, 5))} para revisar lo corregido. Si la retiras sin que hayamos corregido nada, seguirás con{" "}
+            {days === 1 ? "el día hábil" : `los ${Math.max(days ?? 1, 1)} días hábiles`} que te quedaban.
+          </p>
+        ) : hasOpen ? (
+          <p className="rounded-lg bg-warning-bg px-3 py-2 text-[13px] leading-5 text-ink">
+            Esta entrega ya ha pausado el plazo {pauseLimit} veces, que es el máximo. Revisamos tu incidencia igual, pero el plazo sigue
+            corriendo hasta el {dayOf(delivery.deadline_on)} a las 23:59. No daremos la entrega por aceptada mientras haya una incidencia abierta.
           </p>
         ) : (
           <p className="rounded-lg bg-brand-soft px-3 py-2 text-[13px] leading-5 text-ink">
@@ -286,7 +304,9 @@ export function DeliveryReviewCard({ delivery, onChanged, className }: { deliver
               <DialogHeader>
                 <DialogTitle>Abrir una incidencia</DialogTitle>
                 <DialogDescription>
-                  Cuéntanos qué no funciona como se acordó. Mientras la revisamos, el plazo de aceptación queda en pausa.
+                  {newIncidentPauses
+                    ? "Cuéntanos qué no funciona como se acordó. Mientras la revisamos, el plazo de aceptación queda en pausa."
+                    : `Cuéntanos qué no funciona como se acordó. Esta entrega ya ha pausado el plazo ${pauseLimit} veces, que es el máximo: revisaremos la incidencia igual, pero el plazo de aceptación sigue corriendo.`}
                 </DialogDescription>
               </DialogHeader>
               <div className="flex flex-col gap-1.5">
