@@ -31,7 +31,7 @@ export function AuthLayout({
 
   return (
     <div className="flex min-h-dvh flex-col bg-canvas lg:flex-row">
-      <aside className="relative flex shrink-0 flex-col justify-between gap-8 bg-navy px-6 py-6 text-white sm:px-10 lg:w-[44%] lg:max-w-[560px] lg:px-14 lg:py-14">
+      <aside className="relative flex shrink-0 flex-col justify-between gap-8 bg-navy px-6 py-6 text-logo-inverse sm:px-10 lg:w-[44%] lg:max-w-[560px] lg:px-14 lg:py-14">
         <div className="hidden lg:block">
           <ModiraSymbol size={64} title="Modira" />
         </div>
@@ -49,7 +49,7 @@ export function AuthLayout({
         </div>
 
         <div className="hidden items-center justify-between gap-4 lg:flex">
-          <span className="modira-wordmark text-[19px] text-white">MODIRA</span>
+          <span className="modira-wordmark text-[19px] text-logo-inverse">MODIRA</span>
           <ThemeSegmented tone="navy" />
         </div>
       </aside>

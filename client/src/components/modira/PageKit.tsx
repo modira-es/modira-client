@@ -139,7 +139,7 @@ export function StatCard({ item }: { item: StatItem }) {
           <Icon className="h-4 w-4 shrink-0 text-ink-faint" strokeWidth={1.75} aria-hidden={true} />
         ) : null}
       </div>
-      <p className={cn("m-num mt-auto whitespace-nowrap pt-4 text-[clamp(20px,14cqi,36px)]", numberClass)}>
+      <p className={cn("m-num mt-auto whitespace-nowrap pt-4 text-[clamp(20px,14cqi,44px)]", numberClass)}>
         {typeof item.value === "number" ? (
           <CountUp value={item.value} format={item.format} />
         ) : (

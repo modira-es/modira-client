@@ -1,4 +1,4 @@
-import { Monitor, Moon, Sun } from "lucide-react";
+import { Check, Monitor, Moon, Sun } from "lucide-react";
 import { ACCENTS, useTheme, type ThemePreference } from "@/contexts/ThemeContext";
 import { cn } from "@/lib/utils";
 
@@ -13,7 +13,7 @@ const OPTIONS: Array<{
 ];
 
 /**
- * Selector de tema segmentado (Claro · Sistema · Oscuro).
+ * Selector de tema segmentado (Claro · Sistema · Oscuro). Por defecto, claro.
  * Grupo de radios accesible: flechas para moverse, estado anunciado.
  * `tone="navy"` para usarlo sobre la barra lateral marino.
  */
@@ -109,8 +109,9 @@ export function ThemeToggleButton({ className }: { className?: string }) {
 }
 
 /**
- * Selector del color primario del portal (Verde · Azul · Naranja · Gris).
- * Grupo de radios: flechas para moverse; cada opción lleva nombre, no solo color.
+ * Selector del color primario del portal (Azul MODIRA por defecto · Verde ·
+ * Naranja · Gris). Grupo de radios: flechas para moverse; cada opción lleva su
+ * nombre y las dos muestras de la pizarra (claro y oscuro), no solo un color.
  */
 export function AccentPicker({ className }: { className?: string }) {
   const { accent, setAccent } = useTheme();
@@ -130,9 +131,9 @@ export function AccentPicker({ className }: { className?: string }) {
       role="radiogroup"
       aria-label="Color principal"
       onKeyDown={onKeyDown}
-      className={cn("grid grid-cols-4 gap-1.5", className)}
+      className={cn("grid grid-cols-2 gap-1.5", className)}
     >
-      {ACCENTS.map(({ value, label, swatch }) => {
+      {ACCENTS.map(({ value, label, hint, swatch }) => {
         const selected = accent === value;
         return (
           <button
@@ -140,24 +141,25 @@ export function AccentPicker({ className }: { className?: string }) {
             type="button"
             role="radio"
             aria-checked={selected}
+            aria-label={hint ? `${label}, ${hint}` : label}
             tabIndex={selected ? 0 : -1}
             onClick={() => setAccent(value)}
             className={cn(
-              "flex min-h-11 flex-col items-center justify-center gap-1 rounded-lg border text-[11px] font-medium",
+              "flex min-h-11 items-center gap-2 rounded-lg border px-2.5 py-1.5 text-left text-[12px] font-medium leading-tight",
               selected
                 ? "border-brand-line bg-brand-soft text-ink"
                 : "border-line-subtle text-ink-muted hover:border-line hover:text-ink",
             )}
           >
-            <span
-              aria-hidden="true"
-              className={cn(
-                "h-4 w-4 rounded-full ring-1 ring-black/10",
-                selected && "ring-2 ring-offset-2 ring-offset-surface ring-[var(--m-ink)]",
-              )}
-              style={{ background: swatch }}
-            />
-            {label}
+            <span aria-hidden="true" className="flex shrink-0 -space-x-1">
+              <span className="h-4 w-4 rounded-full ring-1 ring-black/10" style={{ background: swatch.light }} />
+              <span className="h-4 w-4 rounded-full ring-1 ring-black/10" style={{ background: swatch.dark }} />
+            </span>
+            <span className="min-w-0">
+              <span className="block">{label}</span>
+              {hint ? <span className="m-mono block text-[10px] leading-4 text-ink-muted">{hint}</span> : null}
+            </span>
+            {selected ? <Check className="ml-auto h-4 w-4 shrink-0 text-brand-ink" strokeWidth={2} aria-hidden="true" /> : null}
           </button>
         );
       })}
