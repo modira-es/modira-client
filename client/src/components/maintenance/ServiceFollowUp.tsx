@@ -253,7 +253,7 @@ function allowanceSummary(coverage: ServiceCoverage) {
   const a = coverage.allowance;
   if (!a?.model) return null;
   const period = periodLabel(a.period);
-  const rollover = a.rollover ? " · las horas no usadas pasan al periodo siguiente" : "";
+  const rollover = a.rollover ? "" : " · las horas no usadas no se acumulan";
   switch (a.model) {
     case "hours_per_period":
       return `${formatMinutes(hoursToMinutes(a.hours))} ${period ?? "por periodo"}${rollover}`;
@@ -307,9 +307,10 @@ function PeriodConsumption({ coverage }: { coverage: ServiceCoverage }) {
       },
       { label: "Consumidas", value: counted, format: minutesFormat, detail: "Descuentan de tus horas" },
       {
-        label: "Incluidas (+ arrastre)",
+        // Las horas de Modira Care no se acumulan (condiciones 3.1; la BD lo impide desde la 255).
+        label: "Incluidas este periodo",
         display: carried > 0 ? `${formatMinutes(included)} + ${formatMinutes(carried)}` : formatMinutes(included),
-        detail: carried > 0 ? "Incluye horas arrastradas del periodo anterior" : "Sin horas arrastradas",
+        detail: carried > 0 ? "Incluye horas de un ajuste del periodo anterior" : "Las horas no usadas no pasan al periodo siguiente",
       },
     ];
     bar = (
@@ -403,7 +404,7 @@ function PeriodRow({ period: p }: { period: ServicePeriod }) {
   if (p.allowance_hours != null) {
     const available = hoursToMinutes(p.allowance_hours) + hoursToMinutes(p.carried_over_hours);
     usage = `${formatMinutes(counted)} de ${formatMinutes(available)}`;
-    if (Number(p.carried_over_hours ?? 0) > 0) extra = `incluye ${formatMinutes(hoursToMinutes(p.carried_over_hours))} arrastradas`;
+    if (Number(p.carried_over_hours ?? 0) > 0) extra = `incluye ${formatMinutes(hoursToMinutes(p.carried_over_hours))} de un ajuste`;
     if (counted > available) extra = `superado en ${formatMinutes(counted - available)}`;
   } else if (p.allowance_interventions != null) {
     usage = `${Number(p.interventions_done ?? 0)} de ${p.allowance_interventions} intervenciones`;
