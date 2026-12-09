@@ -15,7 +15,7 @@ import ClientFloatingActions from "@/components/ClientFloatingActions";
 import ServiceFollowUp from "@/components/maintenance/ServiceFollowUp";
 import ClientHostingCard from "@/components/maintenance/ClientHostingCard";
 import { MaintenanceLegalConsent, maintenanceLegalPayload } from "@/components/maintenance/MaintenanceLegalConsent";
-import { contractRenewalInfo, useServiceOverview } from "@/components/maintenance/serviceOverview";
+import { careCancellationText, careLastServiceDay, contractRenewalInfo, madridDay, useServiceOverview } from "@/components/maintenance/serviceOverview";
 import { Input } from "@/components/ui/input";
 import {
   AlertCircle,
@@ -379,20 +379,15 @@ const formatCompactDate = (value?: string | null) =>
   value ? compactDateFormatter.format(new Date(value)) : "—";
 
 /**
- * Preaviso de cancelación (maintenance-stripe: 7 días naturales antes de la
- * renovación). Explica antes de confirmar cuándo termina el servicio.
+ * Baja de Modira Care (condiciones 3.2, maintenance-stripe): sin preaviso, con efecto al
+ * final del periodo ya pagado y sin cobrar ninguna renovación más. Explica antes de
+ * confirmar hasta qué día sigue el plan. Si el periodo registrado ya pasó (Stripe aún
+ * no ha sincronizado la renovación), no da una fecha que podría ser falsa.
  */
-const cancellationNotice = (periodEnd?: string | null): string | null => {
-  if (!periodEnd) return null;
-  const end = new Date(periodEnd);
-  if (Number.isNaN(end.getTime())) return null;
-  const cutoff = end.getTime() - 7 * 24 * 60 * 60 * 1000;
-  if (Date.now() <= cutoff) {
-    return `Cancelas con al menos 7 días de preaviso: no se cobrará la próxima renovación y el servicio terminará el ${formatDate(periodEnd)}.`;
-  }
-  const next = new Date(end);
-  next.setUTCMonth(next.getUTCMonth() + 1);
-  return `Faltan menos de 7 días para la renovación del ${formatDate(periodEnd)}: esa renovación se cobrará y el servicio terminará el ${formatDate(next.toISOString())}.`;
+const cancellationNotice = (periodEnd?: string | null): string => {
+  const endDay = periodEnd ? madridDay(periodEnd) : null;
+  const current = endDay && endDay >= madridDay()!;
+  return careCancellationText(current ? careLastServiceDay(periodEnd) : null, (day) => formatDate(day));
 };
 
 const getMonthKey = (value?: string | null) => {
@@ -1950,7 +1945,9 @@ if (!projectId) {
         action: "request_cancellation",
         contract_id: selectedContract.id,
       });
-      toast.success(data?.cancel_effective_at ? `Cancelación programada para ${formatDate(data.cancel_effective_at)}.` : "Cancelación programada.");
+      toast.success(
+        `${data?.ended_now ? "Baja hecha." : "Baja programada."} ${careCancellationText(careLastServiceDay(data?.cancel_effective_at), (day) => formatDate(day))}`,
+      );
       setShowCancelConfirm(false);
       setCancelContractId(null);
       await loadData();
@@ -3703,14 +3700,9 @@ accept_specific_conditions: acceptSpecificConditions,
           <div className="fixed inset-0 z-[80] flex items-center justify-center bg-scrim p-5 backdrop-blur-[1px]">
             <div className="w-full max-w-[500px] rounded-2xl border border-line-subtle bg-surface p-6 shadow-none sm:p-7">
               <div className="flex items-start justify-between gap-4"><div><p className="m-mono text-ink-muted">Gestión del contrato</p><h2 className="mt-1 text-xl font-semibold text-ink">Solicitar cancelación</h2><p className="mt-1 text-xs text-ink-muted">{cancelTarget.nombre_plan || "Mantenimiento"}</p></div><button type="button" onClick={() => { setShowCancelConfirm(false); setCancelContractId(null); }} className="rounded-lg p-2 text-ink-muted hover:bg-surface-3"><X className="h-4 w-4" /></button></div>
-              <div className="mt-4 border border-line bg-warning-bg p-4 text-[12px] leading-5 text-warning"><strong>Contrato seleccionado:</strong> {cancelProjectNames.length ? cancelProjectNames.join(", ") : "Proyecto asociado"}. Si lo pides al menos 7 días naturales antes de la renovación, el contrato termina al final del periodo actual. Si faltan menos de 7 días, se cobra un periodo más y termina al final de ese periodo.</div>
+              <div className="mt-4 border border-line bg-warning-bg p-4 text-[12px] leading-5 text-warning"><strong>Contrato seleccionado:</strong> {cancelProjectNames.length ? cancelProjectNames.join(", ") : "Proyecto asociado"}. La baja no tiene preaviso: el contrato termina al final del periodo ya pagado y no se cobra ninguna renovación más. Hasta entonces mantienes las horas, el soporte y el hosting incluido.</div>
               <p className="mt-4 text-[13px] leading-6 text-ink-muted">¿Quieres solicitar la cancelación de este contrato de mantenimiento?</p>
-              {(() => {
-                const notice = cancellationNotice(cancelTarget.current_period_end);
-                return notice ? (
-                  <p className="mt-3 rounded-xl border border-line-subtle bg-surface-2 p-3 text-[12px] leading-5 text-ink-2">{notice}</p>
-                ) : null;
-              })()}
+              <p className="mt-3 rounded-xl border border-line-subtle bg-surface-2 p-3 text-[12px] leading-5 text-ink-2">{cancellationNotice(cancelTarget.current_period_end)}</p>
               <div className="mt-6 flex gap-3"><button type="button" onClick={() => { setShowCancelConfirm(false); setCancelContractId(null); }} className="h-11 flex-1 rounded-xl border border-line-subtle text-[12px] font-semibold text-ink-2">Mantener contrato</button><button type="button" disabled={actionLoading === "cancel"} onClick={() => void cancelContract(cancelTarget.id)} className="h-11 flex-1 rounded-xl bg-brand text-[12px] font-semibold text-on-brand disabled:opacity-50">{actionLoading === "cancel" ? "Solicitando…" : "Confirmar cancelación"}</button></div>
             </div>
           </div>
