@@ -75,6 +75,8 @@ const MAINTENANCE_PLAN_COVERAGE: Record<string, {
     scope: "Básico",
     summary: "Soporte y mantenimiento esencial.",
     benefits: [
+      "3 h de trabajo al mes (no se acumulan)",
+      "Incluye el hosting hasta Hosting Básico",
       "Soporte técnico",
       "Resolución de incidencias",
       "Corrección de errores",
@@ -86,6 +88,8 @@ const MAINTENANCE_PLAN_COVERAGE: Record<string, {
     scope: "Estándar",
     summary: "Soporte y evolución.",
     benefits: [
+      "6 h de trabajo al mes (no se acumulan)",
+      "Incluye el hosting hasta Hosting Profesional",
       "Todo lo de Essential",
       "Soporte prioritario",
       "Optimización",
@@ -98,6 +102,8 @@ const MAINTENANCE_PLAN_COVERAGE: Record<string, {
     scope: "Avanzado",
     summary: "Soporte y evolución avanzada.",
     benefits: [
+      "12 h de trabajo al mes (no se acumulan)",
+      "Incluye el hosting hasta Hosting Avanzado",
       "Todo lo de Growth",
       "Atención prioritaria",
       "Monitorización avanzada",
@@ -1372,7 +1378,7 @@ const [acceptDpa, setAcceptDpa] = useState(false);
                   <p className="mt-2 text-center text-xs leading-4 text-ink-muted">
                     {hasProjectsAvailableForNewContract
                       ? `${availableProjects.length} proyecto${availableProjects.length === 1 ? " disponible" : "s disponibles"} para contratar.`
-                      : "El cambio de plan se gestiona desde el contrato del proyecto seleccionado."}
+                      : "El cambio se aplica en la siguiente renovación, sin prorrateo. Se admite un cambio de plan por empresa cada 7 días."}
                   </p>
                 </article>
               );
@@ -3187,6 +3193,13 @@ accept_specific_conditions: acceptSpecificConditions,
 
   return (
       <>
+        {contract.pending_plan_id && !contract.cancel_at_period_end && (
+          <p className="mt-5 rounded-xl border border-line-subtle bg-surface-2 p-3 text-[12px] leading-5 text-ink-2">
+            Cambio de plan programado: desde el {formatDate(contract.pending_change_effective_at)} pasarás a{" "}
+            <span className="font-semibold">{plans.find((plan) => plan.id === contract.pending_plan_id)?.nombre ?? "el nuevo plan"}</span>.
+            Hasta entonces sigues con tu plan actual, sus horas y su hosting incluido.
+          </p>
+        )}
         <div className="mb-5 mt-5 flex flex-wrap gap-2">
           <button
             type="button"
@@ -3195,7 +3208,8 @@ accept_specific_conditions: acceptSpecificConditions,
               setPlanChangeContractId(contract.id);
               setShowPlanChange(true);
             }}
-            className="inline-flex h-10 items-center gap-2 rounded-xl border border-line-subtle px-4 text-xs font-semibold text-brand-ink hover:bg-surface-2"
+            disabled={Boolean(contract.cancel_at_period_end)}
+            className="inline-flex h-10 items-center gap-2 rounded-xl border border-line-subtle px-4 text-xs font-semibold text-brand-ink hover:bg-surface-2 disabled:opacity-50"
           >
             Cambiar plan
           </button>
@@ -3406,7 +3420,7 @@ accept_specific_conditions: acceptSpecificConditions,
                         <article key={plan.id} className="flex flex-col rounded-2xl border border-line-subtle bg-surface p-6 transition-all hover:-translate-y-[1px] hover:border-line hover:shadow-sm">
                           <div className="flex items-start justify-between gap-4"><div><p className="m-mono text-ink-muted">Modira Care</p><h3 className="mt-1 text-xl font-semibold text-ink">{plan.nombre}</h3></div><span className="rounded-full border border-line-subtle bg-surface-2 px-2.5 py-1 text-xs font-semibold text-ink-2">{plan.periodicidad}</span></div>
                           <p className="mt-4 min-h-[44px] text-[13px] leading-5 text-ink-muted">{MAINTENANCE_PLAN_COVERAGE[plan.code]?.summary || plan.descripcion}</p>
-                          <div className="mt-5"><p><span className="text-3xl font-semibold tracking-tight text-ink">{formatCurrency(plan.precio, plan.moneda)}</span><span className="ml-1 text-[12px] text-ink-muted">/mes</span></p><p className="mt-1 text-xs text-ink-muted">Precio final, IVA según la configuración fiscal de tu empresa</p></div>
+                          <div className="mt-5"><p><span className="text-3xl font-semibold tracking-tight text-ink">{formatCurrency(plan.precio, plan.moneda)}</span><span className="ml-1 text-[12px] text-ink-muted">/mes</span></p><p className="mt-1 text-xs text-ink-muted">IVA incluido (21 %). Si a tu empresa le corresponde otro tratamiento, verás el importe final antes de pagar.</p></div>
                           <div className="my-5 border-t border-line-subtle" />
                           <ul className="mb-6 space-y-2.5">{(MAINTENANCE_PLAN_COVERAGE[plan.code]?.benefits || []).map((benefit) => <li key={benefit} className="flex items-start gap-2 text-[12px] text-ink-2"><Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-success" strokeWidth={2} />{benefit}</li>)}</ul>
                           <button type="button" onClick={() => navigate("/area-cliente/mantenimiento/planes")} disabled={Boolean(actionLoading)} className="mt-auto inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-brand text-[12px] font-semibold text-on-brand hover:bg-brand-hover disabled:opacity-60">{<CreditCard className="h-4 w-4" />} Contratar {plan.nombre}</button>
