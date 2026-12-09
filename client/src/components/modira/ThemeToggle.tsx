@@ -1,5 +1,6 @@
-import { Monitor, Moon, Sun } from "lucide-react";
-import { ACCENTS, useTheme, type ThemePreference } from "@/contexts/ThemeContext";
+import * as DropdownMenuPrimitive from "@radix-ui/react-dropdown-menu";
+import { Check, Monitor, Moon, Sun } from "lucide-react";
+import { ACCENTS, useTheme, type Accent, type ThemePreference } from "@/contexts/ThemeContext";
 import { cn } from "@/lib/utils";
 
 const OPTIONS: Array<{
@@ -13,7 +14,7 @@ const OPTIONS: Array<{
 ];
 
 /**
- * Selector de tema segmentado (Claro · Sistema · Oscuro).
+ * Selector de tema segmentado (Claro · Sistema · Oscuro). Por defecto, claro.
  * Grupo de radios accesible: flechas para moverse, estado anunciado.
  * `tone="navy"` para usarlo sobre la barra lateral marino.
  */
@@ -108,59 +109,83 @@ export function ThemeToggleButton({ className }: { className?: string }) {
   );
 }
 
-/**
- * Selector del color primario del portal (Verde · Azul · Naranja · Gris).
- * Grupo de radios: flechas para moverse; cada opción lleva nombre, no solo color.
+/*
+ * Versiones para dentro de un DropdownMenu de Radix. El menú gestiona el foco
+ * (solo recorre sus propios elementos con las flechas y bloquea Tab), así que
+ * un radiogroup propio quedaría fuera del alcance del teclado. Estas usan
+ * RadioGroup/RadioItem del menú: flechas para recorrer, Enter o Espacio para
+ * elegir, y el menú no se cierra al elegir para poder comparar.
  */
-export function AccentPicker({ className }: { className?: string }) {
-  const { accent, setAccent } = useTheme();
+const menuItemFocus =
+  "outline-none data-[highlighted]:ring-2 data-[highlighted]:ring-focus data-[highlighted]:ring-offset-1 data-[highlighted]:ring-offset-surface";
 
-  const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return;
-    event.preventDefault();
-    const index = ACCENTS.findIndex((option) => option.value === accent);
-    const delta = event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 1;
-    const nextIndex = (index + delta + ACCENTS.length) % ACCENTS.length;
-    setAccent(ACCENTS[nextIndex].value);
-    event.currentTarget.querySelectorAll<HTMLButtonElement>("button")[nextIndex]?.focus();
-  };
-
+export function MenuThemeRadios({ className }: { className?: string }) {
+  const { preference, setPreference } = useTheme();
   return (
-    <div
-      role="radiogroup"
-      aria-label="Color principal"
-      onKeyDown={onKeyDown}
-      className={cn("grid grid-cols-4 gap-1.5", className)}
+    <DropdownMenuPrimitive.RadioGroup
+      aria-label="Tema de la interfaz"
+      value={preference}
+      onValueChange={(value) => setPreference(value as ThemePreference)}
+      className={cn("flex items-center gap-0.5 rounded-md border border-line bg-surface-2 p-0.5", className)}
     >
-      {ACCENTS.map(({ value, label, swatch }) => {
+      {OPTIONS.map(({ value, label, icon: Icon }) => (
+        <DropdownMenuPrimitive.RadioItem
+          key={value}
+          value={value}
+          onSelect={(event) => event.preventDefault()}
+          className={cn(
+            "inline-flex h-8 min-w-8 flex-1 cursor-default select-none items-center justify-center gap-1.5 rounded-[5px] px-2 text-xs font-semibold",
+            preference === value ? "bg-surface text-brand-ink shadow-sm" : "text-ink-muted hover:text-ink",
+            menuItemFocus,
+          )}
+        >
+          <Icon className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+          <span>{label}</span>
+        </DropdownMenuPrimitive.RadioItem>
+      ))}
+    </DropdownMenuPrimitive.RadioGroup>
+  );
+}
+
+export function MenuAccentRadios({ className }: { className?: string }) {
+  const { accent, setAccent } = useTheme();
+  return (
+    <DropdownMenuPrimitive.RadioGroup
+      aria-label="Color principal"
+      value={accent}
+      onValueChange={(value) => setAccent(value as Accent)}
+      className={cn("grid grid-cols-2 gap-1.5", className)}
+    >
+      {ACCENTS.map(({ value, label, hint, swatch }) => {
         const selected = accent === value;
         return (
-          <button
+          <DropdownMenuPrimitive.RadioItem
             key={value}
-            type="button"
-            role="radio"
-            aria-checked={selected}
-            tabIndex={selected ? 0 : -1}
-            onClick={() => setAccent(value)}
+            value={value}
+            aria-label={hint ? `${label}, ${hint}` : label}
+            onSelect={(event) => event.preventDefault()}
             className={cn(
-              "flex min-h-11 flex-col items-center justify-center gap-1 rounded-lg border text-[11px] font-medium",
+              "flex min-h-11 cursor-default select-none items-center gap-2 rounded-lg border px-2.5 py-1.5 text-left text-[12px] font-medium leading-tight",
               selected
                 ? "border-brand-line bg-brand-soft text-ink"
                 : "border-line-subtle text-ink-muted hover:border-line hover:text-ink",
+              menuItemFocus,
             )}
           >
-            <span
-              aria-hidden="true"
-              className={cn(
-                "h-4 w-4 rounded-full ring-1 ring-black/10",
-                selected && "ring-2 ring-offset-2 ring-offset-surface ring-[var(--m-ink)]",
-              )}
-              style={{ background: swatch }}
-            />
-            {label}
-          </button>
+            <span aria-hidden="true" className="flex shrink-0 -space-x-1">
+              <span className="h-4 w-4 rounded-full ring-1 ring-black/10" style={{ background: swatch.light }} />
+              <span className="h-4 w-4 rounded-full ring-1 ring-black/10" style={{ background: swatch.dark }} />
+            </span>
+            <span className="min-w-0">
+              <span className="block">{label}</span>
+              {hint ? <span className="m-mono block text-[10px] leading-4 text-ink-muted">{hint}</span> : null}
+            </span>
+            <DropdownMenuPrimitive.ItemIndicator className="ml-auto">
+              <Check className="h-4 w-4 shrink-0 text-brand-ink" strokeWidth={2} aria-hidden="true" />
+            </DropdownMenuPrimitive.ItemIndicator>
+          </DropdownMenuPrimitive.RadioItem>
         );
       })}
-    </div>
+    </DropdownMenuPrimitive.RadioGroup>
   );
 }

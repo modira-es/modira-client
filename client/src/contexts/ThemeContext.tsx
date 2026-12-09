@@ -12,8 +12,14 @@ import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/lib/supabase";
 
 /**
- * Tema de Modira Client: modo (claro / oscuro / sistema) + color primario
- * (verde por defecto, azul, naranja, gris).
+ * Tema de Modira Client: modo (claro por defecto / oscuro / sistema) + color
+ * primario (Azul MODIRA por defecto, verde, naranja, gris).
+ *
+ * Desde la identidad azul (2026-12) no hace falta versionar las claves: el
+ * código anterior solo escribía "modira-accent" y user_metadata.ui_accent
+ * cuando el usuario elegía un color (setAccent); el valor por defecto nunca
+ * se guardaba. Quien no eligió nada no tiene clave y pasa al azul; quien
+ * eligió un color lo conserva (un "azul" antiguo pasa al Azul MODIRA nuevo).
  *
  * - public/theme-init.js aplica ambos antes del primer pintado leyendo
  *   localStorage ("modira-theme", "modira-accent").
@@ -26,11 +32,19 @@ export type Theme = "light" | "dark";
 export type ThemePreference = Theme | "system";
 export type Accent = "verde" | "azul" | "naranja" | "gris";
 
-export const ACCENTS: ReadonlyArray<{ value: Accent; label: string; swatch: string }> = [
-  { value: "verde", label: "Verde", swatch: "#3DDC84" },
-  { value: "azul", label: "Azul", swatch: "#5B8CFF" },
-  { value: "naranja", label: "Naranja", swatch: "#FF7A45" },
-  { value: "gris", label: "Gris", swatch: "#D3D7DB" },
+export const DEFAULT_ACCENT: Accent = "azul";
+
+/** Muestras de la pizarra: relleno en claro y en oscuro (iguales a modira-theme.css). */
+export const ACCENTS: ReadonlyArray<{
+  value: Accent;
+  label: string;
+  hint?: string;
+  swatch: { light: string; dark: string };
+}> = [
+  { value: "azul", label: "Azul MODIRA", hint: "por defecto", swatch: { light: "#173B8F", dark: "#86A6FF" } },
+  { value: "verde", label: "Verde", swatch: { light: "#0B7A41", dark: "#3DDC84" } },
+  { value: "naranja", label: "Naranja", swatch: { light: "#C2410C", dark: "#FF7A45" } },
+  { value: "gris", label: "Gris", swatch: { light: "#2F353C", dark: "#D3D7DB" } },
 ];
 
 const STORAGE_KEY = "modira-theme";
@@ -95,7 +109,7 @@ const withoutTransitions = (apply: () => void) => {
 
 export function ThemeProvider({
   children,
-  defaultTheme = "system",
+  defaultTheme = "light",
   switchable = true,
 }: ThemeProviderProps) {
   const { user } = useAuth();
@@ -103,7 +117,7 @@ export function ThemeProvider({
     switchable ? readStored(STORAGE_KEY, isPreference, defaultTheme) : defaultTheme,
   );
   const [accent, setAccentState] = useState<Accent>(() =>
-    readStored(ACCENT_KEY, isAccent, "verde"),
+    readStored(ACCENT_KEY, isAccent, DEFAULT_ACCENT),
   );
   const [systemDark, setSystemDark] = useState<boolean>(systemPrefersDark);
 

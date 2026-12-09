@@ -143,7 +143,7 @@ export function DeliveryReviewCard({ delivery, onChanged, className }: { deliver
             Plazo en pausa
           </StatusPill>
         ) : (
-          <StatusPill tone="brand">
+          <StatusPill tone="warning">
             <Clock3 className="h-3.5 w-3.5" aria-hidden="true" />
             {days === 1 ? "Queda 1 día hábil" : `Quedan ${days ?? "—"} días hábiles`}
           </StatusPill>

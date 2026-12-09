@@ -19,7 +19,7 @@ import {
 
 import { useAuth } from "@/contexts/AuthContext";
 import { ModiraLogo } from "@/components/modira/ModiraLogo";
-import { AccentPicker, ThemeSegmented } from "@/components/modira/ThemeToggle";
+import { MenuAccentRadios, MenuThemeRadios } from "@/components/modira/ThemeToggle";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -187,7 +187,7 @@ export default function ClientShell({ children }: { children: React.ReactNode })
             "flex items-center gap-3 rounded-[10px] px-3 text-[14px] font-medium",
             variant === "side" ? "min-h-[38px]" : "min-h-12 text-[15px]",
             active
-              ? "bg-brand-soft text-brand-ink"
+              ? "bg-nav-active text-brand-ink"
               : "text-ink-muted hover:bg-[var(--m-nav-hover)] hover:text-ink",
           )}
         >
@@ -238,12 +238,12 @@ export default function ClientShell({ children }: { children: React.ReactNode })
         <DropdownMenuSeparator />
         <div className="space-y-3 px-2.5 py-2">
           <div>
-            <p className="m-mono mb-2 text-ink-muted">Tema</p>
-            <ThemeSegmented showLabels className="w-full [&>button]:flex-1" />
+            <p className="m-mono mb-2 text-ink-muted" aria-hidden="true">Tema</p>
+            <MenuThemeRadios className="w-full" />
           </div>
           <div>
-            <p className="m-mono mb-2 text-ink-muted">Color principal</p>
-            <AccentPicker />
+            <p className="m-mono mb-2 text-ink-muted" aria-hidden="true">Color principal</p>
+            <MenuAccentRadios />
           </div>
         </div>
         <DropdownMenuSeparator />
@@ -270,7 +270,7 @@ export default function ClientShell({ children }: { children: React.ReactNode })
       {/* Navegación lateral (escritorio) */}
       <aside
         aria-label="Barra lateral"
-        className="fixed inset-y-0 left-0 z-40 hidden w-[var(--m-sidebar-w)] flex-col border-r border-line-subtle bg-surface dark:bg-band lg:flex"
+        className="fixed inset-y-0 left-0 z-40 hidden w-[var(--m-sidebar-w)] flex-col border-r border-line-subtle bg-band lg:flex"
       >
         <div className="flex h-[72px] shrink-0 items-center px-5">
           <Link href="/area-cliente" aria-label="Modira · Resumen" className="flex h-11 items-center rounded-lg">
@@ -348,7 +348,7 @@ export default function ClientShell({ children }: { children: React.ReactNode })
                   <span
                     className={cn(
                       "relative flex h-7 w-12 items-center justify-center rounded-full transition-colors",
-                      active && "bg-brand-soft",
+                      active && "bg-nav-active",
                     )}
                   >
                     <Icon className="h-[19px] w-[19px]" strokeWidth={1.75} aria-hidden="true" />
@@ -379,7 +379,7 @@ export default function ClientShell({ children }: { children: React.ReactNode })
               <span
                 className={cn(
                   "relative flex h-7 w-12 items-center justify-center rounded-full",
-                  !TAB_PATHS.some((path) => isActive(path, location)) && "bg-brand-soft",
+                  !TAB_PATHS.some((path) => isActive(path, location)) && "bg-nav-active",
                 )}
               >
                 <Menu className="h-[19px] w-[19px]" strokeWidth={1.75} aria-hidden="true" />

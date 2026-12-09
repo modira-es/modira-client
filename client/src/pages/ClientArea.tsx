@@ -3092,7 +3092,9 @@ const handleRequestAccountDeletion = async () => {
                                   ? "border-warning-line bg-warning-bg text-warning"
                                   : ["Completado", "Aprobado", "En servicio"].includes(projectStatus)
                                     ? "border-success-line bg-success-bg text-success"
-                                    : "border-line-subtle bg-brand-soft text-brand-ink",
+                                    : projectStatus === "Activo"
+                                      ? "border-success-line bg-success-bg text-success"
+                                      : "border-line-subtle bg-sched-bg text-sched",
                               ].join(" ")}
                             >
                               {projectStatus === "Activo"
