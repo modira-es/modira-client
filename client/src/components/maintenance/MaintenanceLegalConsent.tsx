@@ -55,9 +55,8 @@ export function MaintenanceLegalConsent({
         <RefreshCw className="mt-0.5 h-4 w-4 shrink-0 text-ink-muted" strokeWidth={1.75} aria-hidden="true" />
         <p>
           <strong className="font-semibold text-ink">Suscripción mensual con renovación automática, sin permanencia.</strong>{" "}
-          Puedes cancelarla aquí cuando quieras: si lo haces al menos 7 días naturales antes de la renovación, no se
-          cobra el siguiente mes; si no, se cobra un mes más y el servicio termina al final de ese mes. Las horas no
-          usadas no se acumulan. Precio con IVA incluido. Al ser un servicio entre empresas, no hay derecho de
+          Puedes darte de baja aquí cuando quieras, sin preaviso: el plan sigue activo hasta el final del periodo ya
+          pagado y no se cobra ninguna renovación más. Las horas no usadas no se acumulan. Precio con IVA incluido. Al ser un servicio entre empresas, no hay derecho de
           desistimiento.
         </p>
       </div>

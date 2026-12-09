@@ -362,6 +362,30 @@ export const madridDay = (value?: string | Date | null) => {
   return date ? isoDayFmt.format(date) : null;
 };
 
+/**
+ * Último día con servicio de Modira Care para una fecha de fin de Stripe (límite
+ * exclusivo): el día anterior, el mismo criterio que service_coverages.ends_on (225)
+ * y que maintenance-stripe (logic.ts, lastServiceDay).
+ */
+export function careLastServiceDay(effectiveAt?: string | null): string | null {
+  if (!effectiveAt) return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(effectiveAt);
+  if (!m) return null;
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  d.setUTCDate(d.getUTCDate() - 1);
+  return d.toISOString().slice(0, 10);
+}
+
+/**
+ * Texto único de la baja de Modira Care (condiciones 3.2: sin preaviso, efecto al final
+ * del periodo pagado). El CRM dice lo mismo en la ficha del contrato.
+ */
+export function careCancellationText(lastDay: string | null, format: (day: string) => string): string {
+  return lastDay
+    ? `Tu plan sigue activo hasta el ${format(lastDay)}. No se te cobrará más.`
+    : "Tu plan sigue activo hasta el final del periodo ya pagado. No se te cobrará más.";
+}
+
 export type RenewalInfo =
   | { kind: "cancelling"; label: "Fin del servicio"; date: string; note: "Cancelación programada" }
   | { kind: "renews"; label: "Próxima renovación"; date: string; note: null }
@@ -371,7 +395,8 @@ export type RenewalInfo =
 /**
  * Qué decir sobre el final o la renovación de un contrato de mantenimiento.
  * - Cancelación programada → "Fin del servicio" (último día: `lastDay` de la
- *   cobertura si existe; si no, cancel_effective_at; si no, current_period_end).
+ *   cobertura si existe; si no, el día anterior a cancel_effective_at o, si falta,
+ *   a current_period_end, porque Stripe da un límite exclusivo).
  * - current_period_end ya pasado (Stripe aún no lo ha actualizado) → no es una
  *   renovación próxima: "Renovación pendiente de confirmar" con el último
  *   periodo registrado, en tono neutro.
@@ -387,7 +412,7 @@ export function contractRenewalInfo(
 ): RenewalInfo {
   if (!contract) return { kind: "none", label: "Próxima renovación", date: null, note: null };
   if (contract.cancel_at_period_end) {
-    const date = lastDay || contract.cancel_effective_at || contract.current_period_end;
+    const date = lastDay || careLastServiceDay(contract.cancel_effective_at || contract.current_period_end);
     if (date) return { kind: "cancelling", label: "Fin del servicio", date, note: "Cancelación programada" };
   }
   const end = contract.current_period_end;

@@ -27,6 +27,7 @@ import { ProgressBar } from "@/components/modira/Motion";
 import {
   activityLabel,
   automationCoverageText,
+  careCancellationText,
   contractRenewalInfo,
   formatDay,
   formatMinutes,
@@ -219,7 +220,7 @@ function validityLine(coverage: ServiceCoverage): { text: ReactNode; note?: stri
   if (contract) {
     const renewal = contractRenewalInfo(contract, coverage.ends_on);
     if (renewal.kind === "cancelling") {
-      return { text: `Cancelación programada: el servicio termina el ${formatDay(renewal.date)}`, tone: "warning" };
+      return { text: `Baja programada. ${careCancellationText(renewal.date, formatDay)}`, tone: "warning" };
     }
     if ((contract.estado ?? "").toLowerCase() === "pausado") {
       return { text: "Contrato en pausa", tone: "warning" };
