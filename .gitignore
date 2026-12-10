@@ -107,3 +107,5 @@ desktop.ini
 *.temp
 *.bak
 *.backup
+# Estado local de la herramienta de diseño Impeccable
+.impeccable/

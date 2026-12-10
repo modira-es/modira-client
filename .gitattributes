@@ -1,0 +1,25 @@
+# Saltos de línea LF en todo el texto, también en Windows: así core.autocrlf=true
+# no vuelve a dejar el repo lleno de cambios que solo son CRLF.
+* text=auto eol=lf
+
+# Binarios: sin conversión.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.avif binary
+*.ico binary
+*.pdf binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.otf binary
+*.zip binary
+*.docx binary
+*.xlsx binary
+
+# Scripts propios de Windows: CRLF.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
