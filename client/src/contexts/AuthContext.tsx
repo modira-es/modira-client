@@ -245,9 +245,10 @@ export function AuthProvider({
 );
 
       if (error) {
+        // Qué ha pasado (mensaje de la BD) y qué hacer.
         return {
           success: false,
-          error: error.message,
+          error: `No hemos podido activar tu cuenta: ${error.message}. Vuelve a intentarlo en unos minutos; si sigue pasando, escríbenos a info@modira.es y te ayudamos a terminar el registro.`,
         };
       }
 

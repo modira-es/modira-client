@@ -1079,15 +1079,32 @@ setAgeConfirmed(false);
                 </label>
               </div>
 
+              {!legalComplete ? (
+                <p className="text-sm text-ink-2" id="complete-legal-hint" role="status">
+                  {!legalAccepted.terms && !legalAccepted.privacy
+                    ? "Para continuar, marca las dos casillas: los Términos de uso y la Información de Privacidad."
+                    : !legalAccepted.terms
+                    ? "Falta marcar la casilla de los Términos de uso."
+                    : "Falta marcar la casilla de la Información de Privacidad."}
+                </p>
+              ) : null}
+
+              <p className="text-xs text-ink-muted">
+                Ya declaraste que eres mayor de edad al crear la cuenta; no hace falta repetirlo.
+              </p>
+
               <Button
                 type="submit"
                 className="w-full bg-brand hover:bg-brand-hover/90 text-on-brand font-semibold py-2"
+                // La mayoría de edad ya se declaró (y quedó registrada en age_declarations) al crear
+                // la cuenta: handle_new_user rechaza el alta sin ella. Aquí no hay casilla de edad,
+                // así que exigirla dejaba el botón desactivado para siempre.
                 disabled={
                   loading ||
                   authLoading ||
-                  !legalComplete||
-  !ageConfirmed
+                  !legalComplete
                 }
+                aria-describedby={!legalComplete ? "complete-legal-hint" : undefined}
               >
                 {loading ||
                 authLoading
