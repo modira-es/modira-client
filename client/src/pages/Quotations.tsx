@@ -330,6 +330,10 @@ const quotationFromOfficialVersion = (
     ...base,
     ...snapshot,
     id: base.id,
+    // La modalidad de hosting se fija después de publicar (set_quotation_hosting_tier) y la foto
+    // de la versión la guarda vacía: se muestra la de la fila viva, que es la que se cobra.
+    hosting_tier: base.hosting_tier ?? snapshot.hosting_tier ?? null,
+    hosting_monthly_price: base.hosting_monthly_price ?? snapshot.hosting_monthly_price ?? null,
     document_path: version.document_path,
     document_sha256: version.document_sha256,
     estado: stateStatus,
@@ -2232,11 +2236,20 @@ responding: boolean;
                 <div className="border-t border-divider pt-4">
                   <p className="m-mono text-ink-muted">Servicio recurrente</p>
                   <div className="mt-2 flex items-end justify-between gap-4">
-                    <span className="text-sm text-ink">{QUOTE_HOSTING_LABELS[quotation.hosting_tier] ?? quotation.hosting_tier}</span>
-                    <span className="text-sm font-semibold tabular-nums text-ink">
-                      {quotation.hosting_tier === "none" ? "—" : `${formatCurrency(quotation.hosting_monthly_price)}/mes`}
-                    </span>
+                    {quotation.hosting_tier === "none" ? (
+                      <span className="text-sm font-semibold tabular-nums text-ink">Sin hosting · 0 €</span>
+                    ) : (
+                      <>
+                        <span className="text-sm text-ink">{QUOTE_HOSTING_LABELS[quotation.hosting_tier] ?? quotation.hosting_tier}</span>
+                        <span className="text-sm font-semibold tabular-nums text-ink">{`${formatCurrency(quotation.hosting_monthly_price)}/mes`}</span>
+                      </>
+                    )}
                   </div>
+                  {quotation.hosting_tier === "none" && (
+                    <p className="mt-1.5 text-xs leading-5 text-ink-muted">
+                      Este proyecto no tiene cuota mensual de hosting. Tiene igualmente la garantía de 90 días al ponerse en servicio.
+                    </p>
+                  )}
                   {quotation.hosting_tier !== "none" && (
                     <p className="mt-1.5 text-xs leading-5 text-ink-muted">
                       IVA incluido. No forma parte del importe a pagar: se factura cada mes desde que el proyecto entra en servicio, una sola cuota por
