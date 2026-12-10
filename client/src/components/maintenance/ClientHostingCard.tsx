@@ -229,7 +229,11 @@ export default function ClientHostingCard() {
   const coveredTier = data.projects.find((p) => p.covered_by_maintenance && p.tier_label)?.tier_label;
   const modalityLabel =
     data.contract?.plan ??
-    (data.status === "included_in_maintenance" && coveredTier ? `${coveredTier} (incluido en tu mantenimiento)` : data.required_tier_label) ??
+    (data.status === "included_in_maintenance" && coveredTier
+      ? `${coveredTier} (incluido en tu mantenimiento)`
+      : data.required_tier === "none"
+        ? "Sin hosting · 0 €"
+        : data.required_tier_label) ??
     "—";
   const paymentFailed = data.warnings.some((w) => w.code === "payment_failed");
   const status = paymentFailed && data.status === "active" ? { label: "Cobro pendiente", tone: "danger" as const } : STATUS[data.status];
@@ -278,7 +282,15 @@ export default function ClientHostingCard() {
           <div className="min-w-0">
             <dt className="text-xs text-ink-muted">Cuota mensual (IVA incluido)</dt>
             <dd className="text-sm font-semibold tabular-nums text-ink">
-              {data.contract ? euro(data.contract.price) : data.status === "pending_setup" ? euro(data.monthly_price) : "—"}
+              {data.contract
+                ? euro(data.contract.price)
+                : data.status === "pending_setup"
+                  ? euro(data.monthly_price)
+                  : data.status === "included_in_maintenance"
+                    ? "Incluida en tu mantenimiento"
+                    : data.status === "none"
+                      ? "0 €"
+                      : "—"}
             </dd>
           </div>
           <div className="min-w-0">
@@ -337,7 +349,7 @@ export default function ClientHostingCard() {
                     <div className="min-w-0">
                       <p className="break-words text-sm font-semibold text-ink">{project.nombre}</p>
                       <p className="text-xs text-ink-muted">
-                        {project.tier_label ?? "Modalidad sin definir"}
+                        {project.tier === "none" ? "Sin hosting · 0 €" : project.tier_label ?? "Modalidad sin definir"}
                         {project.covered_by_maintenance
                           ? ` · incluido en tu mantenimiento${project.maintenance_plan ? ` (${project.maintenance_plan})` : ""}`
                           : project.billable
