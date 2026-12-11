@@ -330,10 +330,10 @@ const quotationFromOfficialVersion = (
     ...base,
     ...snapshot,
     id: base.id,
-    // La modalidad de hosting se fija después de publicar (set_quotation_hosting_tier) y la foto
-    // de la versión la guarda vacía: se muestra la de la fila viva, que es la que se cobra.
-    hosting_tier: base.hosting_tier ?? snapshot.hosting_tier ?? null,
-    hosting_monthly_price: base.hosting_monthly_price ?? snapshot.hosting_monthly_price ?? null,
+    // 263: fijar la modalidad publica una versión nueva con ella, así que manda la versión (lo
+    // que el cliente acepta). La fila solo cubre versiones anteriores a la 263, guardadas sin ella.
+    hosting_tier: snapshot.hosting_tier ?? base.hosting_tier ?? null,
+    hosting_monthly_price: snapshot.hosting_tier ? snapshot.hosting_monthly_price ?? null : base.hosting_monthly_price ?? null,
     document_path: version.document_path,
     document_sha256: version.document_sha256,
     estado: stateStatus,

@@ -4,6 +4,10 @@ import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
 import ClientShell from "@/components/ClientShell";
 import { ModiraSymbol } from "@/components/modira/ModiraLogo";
+import CompanySuccessionLegalGate, {
+  fetchSuccessionLegalStatus,
+  type SuccessionLegalStatus,
+} from "@/components/legal/CompanySuccessionLegalGate";
 
 interface ClientRouteProps {
   children: ReactNode;
@@ -28,6 +32,8 @@ let verifiedActiveUserId: string | null = null;
 let verifiedAt = 0;
 const VERIFIED_TTL_MS = 5 * 60 * 1000;
 const FOCUS_RECHECK_MIN_MS = 60 * 1000;
+// 266: condiciones pendientes tras un cambio de empresa, recordadas con la verificación.
+let pendingSuccession: { userId: string; status: SuccessionLegalStatus } | null = null;
 
 const isVerified = (userId: string | null) =>
   !!userId &&
@@ -52,6 +58,14 @@ export default function ClientRoute({
     isVerified(user?.id ?? null) ? "allowed" : "checking",
   );
   const [recheck, setRecheck] = useState(0);
+  // 266: condiciones pendientes tras un cambio de empresa (no bloquea los servicios).
+  const [succession, setSuccessionState] = useState<SuccessionLegalStatus | null>(() =>
+    pendingSuccession && pendingSuccession.userId === user?.id ? pendingSuccession.status : null,
+  );
+  const setSuccession = (status: SuccessionLegalStatus | null) => {
+    pendingSuccession = status && userId ? { userId, status } : null;
+    setSuccessionState(status);
+  };
 
   useEffect(() => {
     const onFocus = () => {
@@ -94,6 +108,9 @@ export default function ClientRoute({
       if (cancelled) return;
 
       if (statusResult.success && statusResult.status === "active") {
+        const legal = await fetchSuccessionLegalStatus();
+        if (cancelled) return;
+        setSuccession(legal?.pending ? legal : null);
         verifiedActiveUserId = userId;
         verifiedAt = Date.now();
         setGuardState("allowed");
@@ -152,6 +169,19 @@ export default function ClientRoute({
 
   if (!user || guardState !== "allowed") {
     return null;
+  }
+
+  if (succession?.pending) {
+    return (
+      <CompanySuccessionLegalGate
+        status={succession}
+        onAccepted={() => setSuccession(null)}
+        onSignOut={() => {
+          verifiedActiveUserId = null;
+          void signOut().then(() => setLocation("/auth"));
+        }}
+      />
+    );
   }
 
   return <ClientShell>{children}</ClientShell>;
