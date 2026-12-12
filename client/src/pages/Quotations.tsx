@@ -296,6 +296,28 @@ const quotationDisplayStatus = (quotation: Quotation): string => {
   }
 };
 
+/**
+ * Registra que el cliente ha abierto el presupuesto o su PDF (migración 277).
+ * No bloquea nada: si falla, o la información de privacidad 3.3 aún no está
+ * en vigor, o el usuario se ha opuesto, la base de datos no registra y el
+ * portal sigue igual.
+ */
+const recordQuotationView = (
+  quotationId: string,
+  versionId: string | null,
+  source: "detail" | "pdf",
+) => {
+  void supabase
+    .rpc("record_quotation_view", {
+      p_quotation_id: quotationId,
+      p_version_id: versionId,
+      p_source: source,
+    })
+    .then(({ error }) => {
+      if (error) console.warn("[Quotations] apertura no registrada:", error.message);
+    });
+};
+
 const latestClientVisibleVersion = (
   versions: OfficialQuotationVersion[],
 ): OfficialQuotationVersion | undefined =>
@@ -813,6 +835,7 @@ if (ownerIds.length > 0) {
           quotation = quotationFromOfficialVersion(baseQuotation, visibleVersion, state);
         }
         setSelectedQuotation(quotation);
+        recordQuotationView(quotationId, null, "detail");
 
         if (
           quotation.project_id &&
@@ -1035,6 +1058,7 @@ const handleViewPdf = async (
   }
 
   pdfWindow.location.href = signedUrl;
+  recordQuotationView(quotation.id, null, "pdf");
 
   return true;
 };
@@ -1044,6 +1068,7 @@ const handleViewPdf = async (
 
     if (signedUrl) {
       window.location.assign(signedUrl);
+      recordQuotationView(quotation.id, null, "pdf");
     }
   };
 
@@ -1068,6 +1093,7 @@ const handleViewPdf = async (
       return;
     }
     pdfWindow.location.href = data.signedUrl;
+    recordQuotationView(version.quotation_id, version.id, "pdf");
   };
 
   const handleDownloadVersionPdf = async (version: OfficialQuotationVersion) => {
@@ -1084,6 +1110,7 @@ const handleViewPdf = async (
       return;
     }
     window.location.assign(data.signedUrl);
+    recordQuotationView(version.quotation_id, version.id, "pdf");
   };
 const handleViewSignedDocument = async (
   document: QuotationSignedDocument,
