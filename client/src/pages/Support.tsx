@@ -4,6 +4,7 @@ import { useLocation } from "wouter";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
+import TicketFeedback from "@/components/support/TicketFeedback";
 import {
   AlertCircle,
   ArrowRight,
@@ -634,6 +635,7 @@ export default function Support() {
                   Esta solicitud ha sido cerrada por el equipo de soporte.
                 </div>
               )}
+              {selectedTicket.estado === "cerrado" && <TicketFeedback ticketId={selectedTicket.id} />}
             </div>
 
             </div>
